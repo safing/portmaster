@@ -227,6 +227,7 @@ func New(svcCfg *service.ServiceConfig) (*Instance, error) {
 		instance.intelUpdates,
 		instance.geoip,
 		instance.netenv,
+		instance.filterLists,
 
 		instance.access,
 		instance.cabin,
