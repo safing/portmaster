@@ -602,8 +602,7 @@ export class PortapiService {
     opts?: RetryableOpts
   ): Observable<T[]> {
     return new Observable<T[]>((observer) => {
-      let values: T[] = [];
-      let keys: string[] = [];
+      const entries = new Map<string, T>();
       let doneReceived = false;
 
       const sub = this.request(
@@ -614,54 +613,35 @@ export class PortapiService {
         next: (value) => {
           if ((value as any).type === 'done') {
             doneReceived = true;
-            observer.next(values);
+            observer.next(Array.from(entries.values()));
             return;
           }
 
           if (!doneReceived) {
-            values.push(value.data);
-            keys.push(value.key);
+            entries.set(value.key, value.data);
             return;
           }
 
-          const idx = keys.findIndex((k) => k === value.key);
           switch (value.type) {
             case 'new':
-              if (idx < 0) {
-                values.push(value.data);
-                keys.push(value.key);
-              } else {
-                /*
-                                    const existing = values[idx]._meta!;
-                                    const existingTs = existing.Modified || existing.Created;
-                                    const newTs = (value.data as Record)?._meta?.Modified || (value.data as Record)?._meta?.Created || 0;
-
-                                    console.log(`Comparing ${newTs} against ${existingTs}`);
-
-                                    if (newTs > existingTs) {
-                                      console.log(`New record is ${newTs - existingTs} seconds newer`);
-                                      values[idx] = value.data;
-                                    } else {
-                                      return;
-                                    }
-                  */
-                values[idx] = value.data;
-              }
+              entries.set(value.key, value.data);
               break;
             case 'del':
-              if (idx >= 0) {
-                keys.splice(idx, 1);
-                values.splice(idx, 1);
+              if (!entries.delete(value.key)) {
+                return;
               }
               break;
             case 'upd':
-              if (idx >= 0) {
-                values[idx] = value.data;
+              if (!entries.has(value.key)) {
+                return;
               }
+              entries.set(value.key, value.data);
               break;
+            default:
+              return;
           }
 
-          observer.next(values);
+          observer.next(Array.from(entries.values()));
         },
         error: (err) => {
           observer.error(err);

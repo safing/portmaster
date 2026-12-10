@@ -11,7 +11,7 @@ use std::ffi::{c_char, c_int};
 use std::ffi::{CStr, CString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::{
     env, fs,
     io::{Error, ErrorKind},
@@ -20,9 +20,36 @@ use thiserror::Error;
 
 use ini::{Ini, ParseOption};
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ProcessCacheKey {
+    exec_path: String,
+    cmdline: String,
+    matching_path: String,
+}
+
+impl From<&ProcessInfo> for ProcessCacheKey {
+    fn from(info: &ProcessInfo) -> Self {
+        Self {
+            exec_path: info.exec_path.clone(),
+            cmdline: info.cmdline.clone(),
+            matching_path: info.matching_path.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct ParsedDesktopEntry {
+    name_lower: Option<String>,
+    exec_lower: Option<String>,
+    info: AppInfo,
+}
+
 lazy_static! {
-    static ref APP_INFO_CACHE: Arc<RwLock<HashMap<String, Option<AppInfo>>>> =
+    static ref APP_INFO_CACHE: Arc<RwLock<HashMap<ProcessCacheKey, Option<AppInfo>>>> =
         Arc::new(RwLock::new(HashMap::new()));
+    // Serialize GTK icon-theme FFI calls (e.g. during parallel unit tests);
+    // production callers also dispatch onto the GTK main thread via glib::idle_add.
+    static ref GTK_ICON_LOOKUP_LOCK: Mutex<()> = Mutex::new(());
 }
 
 #[derive(Debug, Error)]
@@ -33,7 +60,7 @@ pub enum LookupError {
 
 pub type Result<T> = std::result::Result<T, LookupError>;
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct AppInfo {
     pub icon_name: String,
     pub app_name: String,
@@ -70,23 +97,19 @@ impl std::fmt::Display for ProcessInfo {
     }
 }
 
-pub fn get_app_info(process_info: ProcessInfo) -> Result<AppInfo> {
-    {
-        let cache = APP_INFO_CACHE.read().unwrap();
+pub fn lookup_cached_app_info(process_info: &ProcessInfo) -> Option<Result<AppInfo>> {
+    let cache_key = ProcessCacheKey::from(process_info);
+    let cache = APP_INFO_CACHE.read().ok()?;
+    cache.get(&cache_key).map(|value| match value {
+        Some(app_info) => Ok(app_info.clone()),
+        None => Err(LookupError::IoError(io::Error::new(
+            io::ErrorKind::NotFound,
+            "not found",
+        ))),
+    })
+}
 
-        if let Some(value) = cache.get(process_info.exec_path.as_str()) {
-            match value {
-                Some(app_info) => return Ok(app_info.clone()),
-                None => {
-                    return Err(LookupError::IoError(io::Error::new(
-                        io::ErrorKind::NotFound,
-                        "not found",
-                    )))
-                }
-            }
-        }
-    }
-
+pub fn match_app_info_candidates(process_info: &ProcessInfo) -> Result<Vec<AppInfo>> {
     let mut needles = Vec::new();
     if !process_info.exec_path.is_empty() {
         needles.push(process_info.exec_path.as_str())
@@ -102,81 +125,79 @@ pub fn get_app_info(process_info: ProcessInfo) -> Result<AppInfo> {
     needles.sort();
     needles.dedup();
 
-    debug!("Searching app info for {:?}", process_info);
-
-    let mut desktop_files = Vec::new();
-    for dir in get_application_directories()? {
-        let mut files = find_desktop_files(dir.as_path())?;
-        desktop_files.append(&mut files);
+    if needles.is_empty() {
+        cache_app_info(process_info, None);
+        return Err(Error::new(ErrorKind::NotFound, "failed to find app info".to_string()).into());
     }
 
+    debug!("Searching app info for {:?}", process_info);
+
+    let desktop_entries = get_cached_desktop_entries()?;
+
     let mut matches = Vec::new();
-    for needle in needles.clone() {
+    for needle in needles {
         debug!("Trying needle {} on exec path", needle);
-
-        match try_get_app_info(needle, CheckType::Exec, &desktop_files) {
-            Ok(mut result) => {
-                matches.append(&mut result);
-            }
-            Err(LookupError::IoError(ioerr)) => {
-                if ioerr.kind() != ErrorKind::NotFound {
-                    return Err(ioerr.into());
-                }
-            }
-        };
-
-        match try_get_app_info(needle, CheckType::Name, &desktop_files) {
-            Ok(mut result) => {
-                matches.append(&mut result);
-            }
-            Err(LookupError::IoError(ioerr)) => {
-                if ioerr.kind() != ErrorKind::NotFound {
-                    return Err(ioerr.into());
-                }
-            }
-        };
+        matches.extend(match_desktop_entries(needle, CheckType::Exec, &desktop_entries));
+        matches.extend(match_desktop_entries(needle, CheckType::Name, &desktop_entries));
     }
 
     if matches.is_empty() {
-        APP_INFO_CACHE
-            .write()
-            .unwrap()
-            .insert(process_info.exec_path, None);
-
+        cache_app_info(process_info, None);
         Err(Error::new(ErrorKind::NotFound, "failed to find app info".to_string()).into())
     } else {
         // sort matches by length
-        matches.sort_by(|a, b| a.1.cmp(&b.1));
-
-        for mut info in matches {
-            match get_icon_as_png_dataurl(&info.0.icon_name, 32) {
-                Ok(du) => {
-                    debug!(
-                        "[xdg] best match for {:?} is {:?} with len {}",
-                        process_info, info.0.icon_name, info.1
-                    );
-
-                    info.0.icon_dataurl = du.1;
-
-                    APP_INFO_CACHE
-                        .write()
-                        .unwrap()
-                        .insert(process_info.exec_path, Some(info.0.clone()));
-
-                    return Ok(info.0);
-                }
-                Err(err) => {
-                    dbg!(
-                        "{}: failed to get icon: {}",
-                        info.0.icon_name,
-                        err.to_string()
-                    );
-                }
-            };
-        }
-
-        Err(Error::new(ErrorKind::NotFound, "failed to find app info".to_string()).into())
+        matches.sort_by_key(|a| a.1);
+        Ok(matches.into_iter().map(|(info, _)| info).collect())
     }
+}
+
+pub fn resolve_icon_for_candidates(
+    process_info: &ProcessInfo,
+    candidates: Vec<AppInfo>,
+) -> Result<AppInfo> {
+    for mut info in candidates {
+        if info.icon_name.is_empty() {
+            continue;
+        }
+        match get_icon_as_png_dataurl(&info.icon_name, 32) {
+            Ok(du) => {
+                debug!(
+                    "[xdg] best match for {:?} is {:?}",
+                    process_info, info.icon_name
+                );
+
+                info.icon_dataurl = du.1;
+                cache_app_info(process_info, Some(info.clone()));
+                return Ok(info);
+            }
+            Err(err) => {
+                debug!(
+                    "[xdg] {}: failed to get icon: {}",
+                    info.icon_name,
+                    err
+                );
+            }
+        }
+    }
+
+    cache_app_info(process_info, None);
+    Err(Error::new(ErrorKind::NotFound, "failed to find app info".to_string()).into())
+}
+
+fn cache_app_info(process_info: &ProcessInfo, value: Option<AppInfo>) {
+    if let Ok(mut cache) = APP_INFO_CACHE.write() {
+        cache.insert(ProcessCacheKey::from(process_info), value);
+    }
+}
+
+#[cfg(test)]
+pub fn get_app_info(process_info: ProcessInfo) -> Result<AppInfo> {
+    if let Some(cached) = lookup_cached_app_info(&process_info) {
+        return cached;
+    }
+
+    let candidates = match_app_info_candidates(&process_info)?;
+    resolve_icon_for_candidates(&process_info, candidates)
 }
 
 /// Returns a vector of application directories that are expected
@@ -217,9 +238,19 @@ fn get_application_directories() -> Result<Vec<PathBuf>> {
     Ok(app_dirs)
 }
 
-// TODO(ppacher): cache the result of find_desktop_files as well.
-// Though, seems like we cannot use the #[cached::proc_macro::cached] or #[cached::proc_macro::once] macros here
-// because [`Result<Vec<fs::DirEntry>>>`] does not implement [`Clone`]
+/// Parses and caches all `.desktop` entries across XDG application directories
+/// for 5 minutes so repeated icon lookups do not re-read and re-parse hundreds
+/// of `.desktop` files from disk on every request.
+#[once(time = 300, sync_writes = true, result = true)]
+fn get_cached_desktop_entries() -> Result<Vec<ParsedDesktopEntry>> {
+    let mut entries = Vec::new();
+    for dir in get_application_directories()? {
+        let files = find_desktop_files(dir.as_path())?;
+        entries.extend(parse_desktop_files(&files));
+    }
+    Ok(entries)
+}
+
 fn find_desktop_files(path: &Path) -> Result<Vec<fs::DirEntry>> {
     match path.read_dir() {
         Ok(files) => {
@@ -246,93 +277,109 @@ fn find_desktop_files(path: &Path) -> Result<Vec<fs::DirEntry>> {
     }
 }
 
-enum CheckType {
-    Name,
-    Exec,
-}
-
-fn try_get_app_info(
-    needle: &str,
-    check: CheckType,
-    desktop_files: &Vec<fs::DirEntry>,
-) -> Result<Vec<(AppInfo, usize)>> {
-    let path = PathBuf::from(needle);
-
-    let file_name = path.as_path().file_name().unwrap_or_default().to_str();
-
-    let mut result = Vec::new();
+fn parse_desktop_files(desktop_files: &[fs::DirEntry]) -> Vec<ParsedDesktopEntry> {
+    let mut entries = Vec::with_capacity(desktop_files.len());
 
     for file in desktop_files {
-        let content = Ini::load_from_file_opt(
+        let content = match Ini::load_from_file_opt(
             file.path(),
             ParseOption {
                 enabled_escape: false,
                 enabled_quote: true,
             },
-        )
-        .map_err(|err| Error::new(ErrorKind::Other, err.to_string()))?;
-
-        let desktop_section = match content.section(Some("Desktop Entry")) {
-            Some(section) => section,
-            None => {
+        ) {
+            Ok(ini) => ini,
+            Err(err) => {
+                debug!(
+                    "[xdg] skipping unreadable/malformed desktop file {:?}: {}",
+                    file.path(),
+                    err
+                );
                 continue;
             }
         };
 
+        let desktop_section = match content.section(Some("Desktop Entry")) {
+            Some(section) => section,
+            None => continue,
+        };
+
+        let info = parse_app_info(desktop_section);
+        let name_lower = desktop_section.get("Name").map(|s| s.to_lowercase());
+        let exec_lower = desktop_section.get("Exec").map(|s| s.to_lowercase());
+
+        entries.push(ParsedDesktopEntry {
+            name_lower,
+            exec_lower,
+            info,
+        });
+    }
+
+    entries
+}
+
+enum CheckType {
+    Name,
+    Exec,
+}
+
+fn match_desktop_entries(
+    needle: &str,
+    check: CheckType,
+    entries: &[ParsedDesktopEntry],
+) -> Vec<(AppInfo, usize)> {
+    let needle_lower = needle.to_lowercase();
+    let path = PathBuf::from(needle);
+    let file_name_lower = path
+        .as_path()
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_lowercase());
+
+    let mut result = Vec::new();
+
+    for entry in entries {
         let matches = match check {
-            CheckType::Name => {
-                let name = match desktop_section.get("Name") {
-                    Some(name) => name,
-                    None => {
-                        continue;
-                    }
-                };
-
-                if let Some(file_name) = file_name {
-                    if name.to_lowercase().contains(file_name) {
-                        file_name.len()
+            CheckType::Name => match (&entry.name_lower, &file_name_lower) {
+                (Some(name), Some(file_name)) if !file_name.is_empty() && name.contains(file_name) => {
+                    file_name.len()
+                }
+                _ => 0,
+            },
+            CheckType::Exec => match &entry.exec_lower {
+                Some(exec) => {
+                    if !needle_lower.is_empty() && exec.contains(&needle_lower) {
+                        needle_lower.len()
+                    } else if let Some(file_name) = &file_name_lower {
+                        if !file_name.is_empty() && exec.starts_with(file_name) {
+                            file_name.len()
+                        } else {
+                            0
+                        }
                     } else {
                         0
                     }
-                } else {
-                    0
                 }
-            }
-            CheckType::Exec => {
-                let exec = match desktop_section.get("Exec") {
-                    Some(exec) => exec,
-                    None => {
-                        continue;
-                    }
-                };
-
-                if exec.to_lowercase().contains(needle) {
-                    needle.len()
-                } else if let Some(file_name) = file_name {
-                    if exec.to_lowercase().starts_with(file_name) {
-                        file_name.len()
-                    } else {
-                        0
-                    }
-                } else {
-                    0
-                }
-            }
+                None => 0,
+            },
         };
 
         if matches > 0 {
-            debug!(
-                "[xdg] found matching desktop for needle {} file at {}",
-                needle,
-                file.path().to_string_lossy()
-            );
-
-            let info = parse_app_info(desktop_section);
-
-            result.push((info, matches));
+            result.push((entry.info.clone(), matches));
         }
     }
 
+    result
+}
+
+#[cfg(test)]
+fn try_get_app_info(
+    needle: &str,
+    check: CheckType,
+    desktop_files: &[fs::DirEntry],
+) -> Result<Vec<(AppInfo, usize)>> {
+    let entries = parse_desktop_files(desktop_files);
+    let result = match_desktop_entries(needle, check, &entries);
     if !result.is_empty() {
         Ok(result)
     } else {
@@ -350,6 +397,12 @@ fn parse_app_info(props: &ini::Properties) -> AppInfo {
 }
 
 fn get_icon_as_png_dataurl(name: &str, size: i8) -> Result<(String, String)> {
+    if name.is_empty() {
+        return Err(Error::new(ErrorKind::NotFound, "empty icon name").into());
+    }
+
+    let _gtk_guard = GTK_ICON_LOOKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
     // gtk_icon_theme_get_default() is lightweight - it returns a borrowed reference to GTK's singleton icon theme
     let theme = unsafe { gtk_icon_theme_get_default() };
     if theme.is_null() {
@@ -364,10 +417,8 @@ fn get_icon_as_png_dataurl(name: &str, size: i8) -> Result<(String, String)> {
     // if we don't find the icon by it's name and it includes an extension,
     // drop the extension and try without.
     let name_without_ext;
-    if let Some(ext) = PathBuf::from(name).extension() {
-        let ext = ext.to_str().unwrap();
-
-        let mut ext_dot = String::from(".").to_owned();
+    if let Some(ext) = PathBuf::from(name).extension().and_then(|e| e.to_str()) {
+        let mut ext_dot = String::from(".");
         ext_dot.push_str(ext);
 
         name_without_ext = name.replace(ext_dot.as_str(), "");
@@ -386,12 +437,17 @@ fn get_icon_as_png_dataurl(name: &str, size: i8) -> Result<(String, String)> {
         .split('-')
         .for_each(|part| icons.push(part));
 
-    for name in icons {
-        debug!("trying to load icon {}", name);
+    for icon_name in icons {
+        if icon_name.is_empty() {
+            continue;
+        }
+        debug!("trying to load icon {}", icon_name);
+
+        let Ok(c_str) = CString::new(icon_name) else {
+            continue;
+        };
 
         unsafe {
-            let c_str = CString::new(name).unwrap();
-
             let icon_info = gtk_icon_theme_lookup_icon(
                 theme,
                 c_str.as_ptr() as *const c_char,
@@ -399,22 +455,30 @@ fn get_icon_as_png_dataurl(name: &str, size: i8) -> Result<(String, String)> {
                 0,
             );
             if icon_info.is_null() {
-                dbg!("failed to lookup icon {}", name);
-
+                debug!("failed to lookup icon {}", icon_name);
                 continue;
             }
 
-            let filename = gtk_icon_info_get_filename(icon_info);
+            let filename_ptr = gtk_icon_info_get_filename(icon_info);
+            if filename_ptr.is_null() {
+                gtk_icon_info_free(icon_info);
+                continue;
+            }
 
-            let filename = CStr::from_ptr(filename).to_str().unwrap().to_string();
+            let filename = match CStr::from_ptr(filename_ptr).to_str() {
+                Ok(s) => s.to_string(),
+                Err(_) => {
+                    gtk_icon_info_free(icon_info);
+                    continue;
+                }
+            };
 
             gtk_icon_info_free(icon_info);
 
             match read_and_convert_pixbuf(filename.clone()) {
                 Ok(pb) => return Ok((filename, pb)),
                 Err(err) => {
-                    dbg!("failed to load icon from {}: {}", filename, err.to_string());
-
+                    debug!("failed to load icon from {}: {}", filename, err);
                     continue;
                 }
             }
@@ -561,5 +625,103 @@ mod tests {
         if !bin_found {
             warn!("test_find_info_success: no test binary found, test was skipped")
         }
+    }
+
+    #[test]
+    fn test_repeated_unknown_lookups_are_fast() {
+        // Warm up any initial desktop-entry cache.
+        let _ = get_app_info(ProcessInfo {
+            exec_path: "/nonexistent/portmaster-warmup".to_string(),
+            cmdline: "/nonexistent/portmaster-warmup --flag".to_string(),
+            matching_path: "/nonexistent/portmaster-warmup".to_string(),
+            pid: -1,
+        });
+
+        let start = std::time::Instant::now();
+        for i in 0..10 {
+            let path = format!("/nonexistent/portmaster-unknown-{}", i);
+            let res = get_app_info(ProcessInfo {
+                exec_path: path.clone(),
+                cmdline: format!("{} --arg={}", path, i),
+                matching_path: path,
+                pid: -1,
+            });
+            assert!(res.is_err());
+        }
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "10 unknown app lookups took {:?}; desktop files must be cached instead of re-parsed on every lookup",
+            elapsed
+        );
+    }
+
+    #[test]
+    fn test_empty_exec_path_does_not_collide_in_cache() {
+        // First lookup with empty exec_path that misses.
+        let miss = get_app_info(ProcessInfo {
+            exec_path: String::new(),
+            cmdline: "/nonexistent/portmaster-empty-exec-miss".to_string(),
+            matching_path: "/nonexistent/portmaster-empty-exec-miss".to_string(),
+            pid: -1,
+        });
+        assert!(miss.is_err());
+
+        // Subsequent lookup with empty exec_path for a real binary must still succeed.
+        let test_binaries = ["vim", "blueman-manager", "nautilus", "thunar", "dolphin"];
+        for cmd in test_binaries {
+            if let Ok(bin) = which(cmd) {
+                let bin = bin.to_string_lossy().to_string();
+                let res = get_app_info(ProcessInfo {
+                    exec_path: String::new(),
+                    cmdline: cmd.to_string(),
+                    matching_path: bin.clone(),
+                    pid: -1,
+                });
+                assert!(
+                    res.is_ok(),
+                    "lookup with empty exec_path for {} ({}) failed due to cache key collision: {:?}",
+                    cmd,
+                    bin,
+                    res.err()
+                );
+                return;
+            }
+        }
+    }
+
+    #[test]
+    fn test_malformed_desktop_file_does_not_abort_lookup() {
+        let tmp = std::env::temp_dir().join(format!(
+            "portmaster-xdg-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Malformed INI (unterminated section bracket) sorted before valid entry.
+        fs::write(tmp.join("00-broken.desktop"), "[Desktop Entry\nName=Broken\n").unwrap();
+        fs::write(
+            tmp.join("99-valid.desktop"),
+            "[Desktop Entry]\nName=PortmasterValid\nExec=/usr/local/bin/pm-valid-test-app %U\nIcon=utilities-terminal\n",
+        )
+        .unwrap();
+
+        let files = find_desktop_files(tmp.as_path()).unwrap();
+        let res = try_get_app_info(
+            "/usr/local/bin/pm-valid-test-app",
+            CheckType::Exec,
+            &files,
+        );
+        let _ = fs::remove_dir_all(&tmp);
+
+        let matches = res.expect("malformed .desktop file must not abort valid match");
+        assert!(!matches.is_empty());
+        assert_eq!(matches[0].0.app_name, "PortmasterValid");
+    }
+
+    #[test]
+    fn test_invalid_icon_name_with_nul_does_not_panic() {
+        let res = get_icon_as_png_dataurl("bad\0icon", 32);
+        assert!(res.is_err());
     }
 }

@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Inject, Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject, Observable, ReplaySubject } from 'rxjs';
 import { filter, finalize, map, mergeMap, share, take } from 'rxjs/operators';
 import {
   AppProfile,
@@ -18,6 +18,7 @@ import { Process } from './portapi.types';
 @Injectable()
 export class AppProfileService {
   private watchedProfiles = new Map<string, Observable<AppProfile>>();
+  private profilesStream$: Observable<AppProfile[]> | null = null;
 
   constructor(
     private portapi: PortapiService,
@@ -199,7 +200,18 @@ export class AppProfileService {
    * Watch all application profiles
    */
   watchProfiles(): Observable<AppProfile[]> {
-    return this.portapi.watchAll<AppProfile>('core:profiles/');
+    if (!this.profilesStream$) {
+      this.profilesStream$ = this.portapi.watchAll<AppProfile>('core:profiles/').pipe(
+        share({
+          connector: () => new ReplaySubject<AppProfile[]>(1),
+          resetOnError: true,
+          resetOnComplete: true,
+          resetOnRefCountZero: true,
+        })
+      );
+    }
+
+    return this.profilesStream$;
   }
 
   watchLayeredProfile(source: string, id: string): Observable<LayeredProfile>;

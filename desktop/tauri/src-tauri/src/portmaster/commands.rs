@@ -68,6 +68,23 @@ pub fn set_state<R: Runtime>(
 }
 
 #[cfg(target_os = "linux")]
+fn emit_app_info_result<R: Runtime>(
+    window: &Window<R>,
+    id: &str,
+    result: crate::xdg::Result<crate::xdg::AppInfo>,
+) {
+    let _ = match result {
+        Ok(info) => window.emit(id, info),
+        Err(err) => window.emit(
+            id,
+            Error {
+                error: err.to_string(),
+            },
+        ),
+    };
+}
+
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn get_app_info<R: Runtime>(
     window: Window<R>,
@@ -91,19 +108,30 @@ pub fn get_app_info<R: Runtime>(
     }
     let cloned = id.clone();
 
-    // GTK calls are not thread-safe and must run on the main thread. 
-    // Schedule the work on the GTK/GLib main thread to avoid random segfaults.
-    glib::idle_add_local(move || {
-        let _ = match crate::xdg::get_app_info(info.clone()) {
-            Ok(info) => window.emit(&id, info),
-            Err(err) => window.emit(
-                &id,
-                Error {
-                    error: err.to_string(),
-                },
-            ),
-        };
-        glib::ControlFlow::Break
+    // Perform cache checks and .desktop file matching off the GTK main thread.
+    // Only dispatch to the GTK main thread when an icon-theme lookup is needed
+    // (GTK calls are not thread-safe and must run on the main thread).
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(cached) = crate::xdg::lookup_cached_app_info(&info) {
+            emit_app_info_result(&window, &id, cached);
+            return;
+        }
+
+        match crate::xdg::match_app_info_candidates(&info) {
+            Ok(candidates) => {
+                let mut payload = Some((window, id, info, candidates));
+                glib::idle_add(move || {
+                    if let Some((window, id, info, candidates)) = payload.take() {
+                        let res = crate::xdg::resolve_icon_for_candidates(&info, candidates);
+                        emit_app_info_result(&window, &id, res);
+                    }
+                    glib::ControlFlow::Break
+                });
+            }
+            Err(err) => {
+                emit_app_info_result(&window, &id, Err(err));
+            }
+        }
     });
 
     Ok(cloned)

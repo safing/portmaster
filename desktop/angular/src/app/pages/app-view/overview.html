@@ -85,7 +85,7 @@
   </div>
 </div>
 
-<div class="scrollable" [@fadeInList]="total">
+<div class="scrollable">
   <ng-container *ngIf="runningProfiles.length > 0">
     <div class="scrollable-header">
       <h4>Active</h4>
@@ -109,16 +109,22 @@
       <h4>All</h4>
     </div>
     <ng-container
-      *ngTemplateOutlet="profileList; context: {$implicit: profiles}"
+      *ngTemplateOutlet="profileList; context: {$implicit: visibleProfiles}"
     ></ng-container>
+    <div
+      #loadMoreSentinel
+      *ngIf="hasMoreProfiles"
+      class="load-more-sentinel"
+    ></div>
   </ng-container>
 
   <ng-template #profileList let-list>
     <ng-container *ngFor="let profile of list; trackBy: trackProfile">
       <div
-        *appExpertiseLevel="profile.Internal ? 'developer' : 'user'"
         class="relative card-header"
-        [ngClass]="{'ring-1 ring-inset ring-yellow-300': profile.selected}"
+        [class.ring-1]="profile.selected"
+        [class.ring-inset]="profile.selected"
+        [class.ring-yellow-300]="profile.selected"
         [sfng-tooltip]="profile | appFingerprint"
         (click)="handleProfileClick(profile, $event)"
         [routerLink]="selectMode ? null : ['/app', profile.Source,  profile.ID]"
@@ -126,12 +132,21 @@
         <app-icon [profile]="profile"></app-icon>
 
         <span class="card-title">
-          <span [innerHTML]="profile?.Name | safe:'html'"></span>
+          <span *ngIf="!hasSearchHighlight">{{ profile.Name }}</span>
           <span
-            class="card-sub-title"
-            *appExpertiseLevel="'expert'"
-            [innerHTML]="profile?.PresentationPath | safe:'html'"
+            *ngIf="hasSearchHighlight"
+            [innerHTML]="profile?.Name | safe:'html'"
           ></span>
+          <ng-container *ngIf="isExpert">
+            <span class="card-sub-title" *ngIf="!hasSearchHighlight">{{
+              profile.PresentationPath
+            }}</span>
+            <span
+              class="card-sub-title"
+              *ngIf="hasSearchHighlight"
+              [innerHTML]="profile?.PresentationPath | safe:'html'"
+            ></span>
+          </ng-container>
         </span>
 
         <input
