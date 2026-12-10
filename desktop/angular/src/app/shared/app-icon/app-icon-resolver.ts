@@ -1,9 +1,12 @@
 import { Injectable, NgZone, inject, isDevMode } from '@angular/core';
 import { AppProfile, AppProfileService, Process, deepClone } from '@safing/portmaster-api';
 import { Observable, Subject, firstValueFrom, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, map, switchMap, take } from 'rxjs/operators';
 import { INTEGRATION_SERVICE, ProcessInfo } from 'src/app/integration';
-import * as parseDataURL from 'data-urls';
+import * as dataURLs from 'data-urls';
+
+// Node ESM exposes the CommonJS parser as the default export.
+const parseDataURL = (dataURLs as typeof dataURLs & { default?: typeof dataURLs }).default ?? dataURLs;
 
 export interface ResolvedProfileIcon {
   key: string;
@@ -12,7 +15,7 @@ export interface ResolvedProfileIcon {
 
 export abstract class AppIconResolver {
   abstract readonly iconResolved$: Observable<ResolvedProfileIcon>;
-  abstract resolveIcon(profile: AppProfile): void;
+  abstract resolveIcon(profile: Pick<AppProfile, 'Source' | 'ID'>): void;
   abstract observeVisibility(element: Element, onVisible: () => void): () => void;
 }
 
@@ -26,7 +29,7 @@ export class DefaultIconResolver extends AppIconResolver {
   private readonly failureTtlMs = 5 * 60 * 1000;
 
   private inFlight = 0;
-  private queue: Array<{ key: string; profile: AppProfile }> = [];
+  private queue: Array<{ key: string; source: string; id: string }> = [];
   private queuedKeys = new Set<string>();
   private pendingKeys = new Set<string>();
   private failedAttempts = new Map<string, number>();
@@ -78,12 +81,12 @@ export class DefaultIconResolver extends AppIconResolver {
     };
   }
 
-  resolveIcon(profile: AppProfile): void {
-    const key = `${profile.Source}/${profile.ID}`;
+  resolveIcon({ Source: source, ID: id }: Pick<AppProfile, 'Source' | 'ID'>): void {
+    const key = `${source}/${id}`;
 
     if (this.pendingKeys.has(key) || this.queuedKeys.has(key)) {
       if (isDevMode()) {
-        console.log(`[icon:${profile.Name}] loading icon already in progress ...`);
+        console.log(`[icon:${key}] loading icon already in progress ...`);
       }
       return;
     }
@@ -94,7 +97,7 @@ export class DefaultIconResolver extends AppIconResolver {
     }
 
     this.queuedKeys.add(key);
-    this.queue.push({ key, profile });
+    this.queue.push({ key, source, id });
 
     this.ngZone.runOutsideAngular(() => {
       this.drainQueue();
@@ -111,15 +114,25 @@ export class DefaultIconResolver extends AppIconResolver {
       this.pendingKeys.add(next.key);
       this.inFlight++;
 
-      void this.runResolve(next.key, next.profile).finally(() => {
-        this.pendingKeys.delete(next.key);
-        this.inFlight--;
-        this.drainQueue();
-      });
+      void this.runResolve(next.key, next.source, next.id)
+        .catch(() => {
+          this.failedAttempts.set(next.key, Date.now());
+        })
+        .finally(() => {
+          this.pendingKeys.delete(next.key);
+          this.inFlight--;
+          this.drainQueue();
+        });
     }
   }
 
-  private async runResolve(key: string, profile: AppProfile): Promise<void> {
+  private async runResolve(key: string, source: string, id: string): Promise<void> {
+    const profile = await firstValueFrom(this.profileService.getAppProfile(source, id));
+    if (profile.Icons?.length) {
+      this.completeResolution(key, this.apiIconFilename(profile));
+      return;
+    }
+
     const processes = await firstValueFrom(
       this.profileService
         .getProcessesByProfile(profile)
@@ -153,11 +166,8 @@ export class DefaultIconResolver extends AppIconResolver {
 
     for (const info of processInfos) {
       try {
-        const filename = await this.loadAndSaveIcon(info, profile);
-        this.failedAttempts.delete(key);
-        this.ngZone.run(() => {
-          this._iconResolved$.next({ key, filename });
-        });
+        const filename = await this.loadAndSaveIcon(info, source, id);
+        this.completeResolution(key, filename);
         return;
       } catch {
         // continue using the next one
@@ -168,7 +178,23 @@ export class DefaultIconResolver extends AppIconResolver {
     this.failedAttempts.set(key, Date.now());
   }
 
-  private async loadAndSaveIcon(info: ProcessInfo, profile: AppProfile): Promise<string> {
+  private apiIconFilename(profile: AppProfile): string | undefined {
+    const icon = profile.Icons?.[0];
+    return icon?.Type === 'api' ? icon.Value : undefined;
+  }
+
+  private completeResolution(key: string, filename?: string): void {
+    this.failedAttempts.delete(key);
+    if (filename) {
+      this.ngZone.run(() => this._iconResolved$.next({ key, filename }));
+    }
+  }
+
+  private async loadAndSaveIcon(
+    info: ProcessInfo,
+    source: string,
+    id: string
+  ): Promise<string | undefined> {
     const icon = await this.integration.getAppIcon(info);
 
     const dataURL = parseDataURL(icon);
@@ -181,26 +207,27 @@ export class DefaultIconResolver extends AppIconResolver {
 
     const body = await blob.arrayBuffer();
 
-    let savedFilename = '';
+    const profile = await firstValueFrom(this.profileService.getAppProfile(source, id));
+    if (profile.Icons?.length) {
+      return this.apiIconFilename(profile);
+    }
+
     const save$ = this.profileService.setProfileIcon(body, blob.type).pipe(
-      switchMap((result) => {
-        savedFilename = result.filename;
-        // save the profile icon
-        const updatedProfile = deepClone(profile);
-        updatedProfile.Icons = [
-          ...(updatedProfile.Icons || []),
-          {
-            Value: result.filename,
-            Type: 'api',
-            Source: 'ui',
-          },
-        ];
+      switchMap(({ filename }) =>
+        this.profileService.getAppProfile(source, id).pipe(
+          take(1),
+          switchMap((freshProfile) => {
+            if (freshProfile.Icons?.length) {
+              return of(this.apiIconFilename(freshProfile));
+            }
 
-        return this.profileService.saveProfile(updatedProfile);
-      })
+            const updatedProfile = deepClone(freshProfile);
+            updatedProfile.Icons = [{ Value: filename, Type: 'api', Source: 'ui' }];
+            return this.profileService.saveProfile(updatedProfile).pipe(map(() => filename));
+          })
+        )
+      )
     );
-
-    await firstValueFrom(save$);
-    return savedFilename;
+    return firstValueFrom(save$);
   }
 }

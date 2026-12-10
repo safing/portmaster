@@ -305,7 +305,7 @@ export class AppIconComponent implements OnInit, OnDestroy {
       this.elementRef.nativeElement,
       () => {
         this.unobserveVisibility = null;
-        this.resolver.resolveIcon(profile);
+        this.resolver.resolveIcon({ Source: profile.Source, ID: profile.ID });
       }
     );
   }
@@ -327,6 +327,8 @@ export class AppIconComponent implements OnInit, OnDestroy {
       .watchAppProfile(sourceAndId[0], sourceAndId[1])
       .pipe(
         switchMap((profile: AppProfile) => {
+          this.unobserveVisibility?.();
+          this.unobserveVisibility = null;
           this.updateLetter(profile);
 
           if (profile.Icons?.length) {
@@ -351,12 +353,11 @@ export class AppIconComponent implements OnInit, OnDestroy {
           }
 
           if (!this.isIgnoredProfile) {
-            this.unobserveVisibility?.();
             this.unobserveVisibility = this.resolver.observeVisibility(
               this.elementRef.nativeElement,
               () => {
                 this.unobserveVisibility = null;
-                this.resolver.resolveIcon(profile);
+                this.resolver.resolveIcon({ Source: profile.Source, ID: profile.ID });
               }
             );
           }

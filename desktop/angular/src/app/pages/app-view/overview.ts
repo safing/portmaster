@@ -60,7 +60,7 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
   private subscription = Subscription.EMPTY;
   private loadMoreObserver: IntersectionObserver | null = null;
   private sentinelEl: Element | null = null;
-  private lastSearchTerm = '';
+  private appliedSearchTerm = '';
 
   /** Number of profiles appended per scroll chunk in the "All" section */
   readonly pageSize = 120;
@@ -95,7 +95,7 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
   }
 
   get hasSearchHighlight(): boolean {
-    return this.searchTerm.length >= 3;
+    return this.appliedSearchTerm.length >= 3;
   }
 
   @ViewChild('loadMoreSentinel')
@@ -317,8 +317,7 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
         ? profiles
         : profiles.filter((p) => !p.Internal);
 
-      if (searchTerm !== this.lastSearchTerm) {
-        this.lastSearchTerm = searchTerm;
+      if (searchTerm !== this.appliedSearchTerm) {
         this.displayLimit = this.pageSize;
       }
 
@@ -389,6 +388,7 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
         nextProfiles.push(local);
       }
 
+      this.appliedSearchTerm = searchTerm;
       this.profiles = nextProfiles;
       this.runningProfiles = nextRunning;
       this.recentlyEdited = nextRecentlyEdited;

@@ -12,6 +12,7 @@ use std::ffi::{CStr, CString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 use std::{
     env, fs,
     io::{Error, ErrorKind},
@@ -44,8 +45,15 @@ struct ParsedDesktopEntry {
     info: AppInfo,
 }
 
+const NEGATIVE_CACHE_TTL: Duration = Duration::from_secs(300);
+
+enum CachedAppInfo {
+    Found(AppInfo),
+    NotFound(Instant),
+}
+
 lazy_static! {
-    static ref APP_INFO_CACHE: Arc<RwLock<HashMap<ProcessCacheKey, Option<AppInfo>>>> =
+    static ref APP_INFO_CACHE: Arc<RwLock<HashMap<ProcessCacheKey, CachedAppInfo>>> =
         Arc::new(RwLock::new(HashMap::new()));
     // Serialize GTK icon-theme FFI calls (e.g. during parallel unit tests);
     // production callers also dispatch onto the GTK main thread via glib::idle_add.
@@ -98,15 +106,33 @@ impl std::fmt::Display for ProcessInfo {
 }
 
 pub fn lookup_cached_app_info(process_info: &ProcessInfo) -> Option<Result<AppInfo>> {
+    lookup_cached_app_info_at(process_info, Instant::now())
+}
+
+fn lookup_cached_app_info_at(process_info: &ProcessInfo, now: Instant) -> Option<Result<AppInfo>> {
     let cache_key = ProcessCacheKey::from(process_info);
     let cache = APP_INFO_CACHE.read().ok()?;
-    cache.get(&cache_key).map(|value| match value {
-        Some(app_info) => Ok(app_info.clone()),
-        None => Err(LookupError::IoError(io::Error::new(
-            io::ErrorKind::NotFound,
-            "not found",
-        ))),
-    })
+    match cache.get(&cache_key)? {
+        CachedAppInfo::Found(info) => return Some(Ok(info.clone())),
+        CachedAppInfo::NotFound(cached_at)
+            if now.saturating_duration_since(*cached_at) < NEGATIVE_CACHE_TTL =>
+        {
+            return Some(Err(
+                io::Error::new(io::ErrorKind::NotFound, "not found").into()
+            ));
+        }
+        CachedAppInfo::NotFound(_) => {}
+    }
+    drop(cache);
+
+    // Another lookup may have refreshed the entry since the read lock was released.
+    let mut cache = APP_INFO_CACHE.write().ok()?;
+    if matches!(cache.get(&cache_key), Some(CachedAppInfo::NotFound(cached_at))
+        if now.saturating_duration_since(*cached_at) >= NEGATIVE_CACHE_TTL)
+    {
+        cache.remove(&cache_key);
+    }
+    None
 }
 
 pub fn match_app_info_candidates(process_info: &ProcessInfo) -> Result<Vec<AppInfo>> {
@@ -186,6 +212,10 @@ pub fn resolve_icon_for_candidates(
 
 fn cache_app_info(process_info: &ProcessInfo, value: Option<AppInfo>) {
     if let Ok(mut cache) = APP_INFO_CACHE.write() {
+        let value = match value {
+            Some(info) => CachedAppInfo::Found(info),
+            None => CachedAppInfo::NotFound(Instant::now()),
+        };
         cache.insert(ProcessCacheKey::from(process_info), value);
     }
 }
@@ -577,6 +607,41 @@ mod tests {
         // GTK will otherwise be initialize by Tauri.
 
         gtk::init().expect("failed to initialize GTK for tests")
+    }
+
+    #[test]
+    fn test_negative_cache_expires_and_allows_successful_retry() {
+        let process_info = ProcessInfo {
+            exec_path: "/nonexistent/portmaster-negative-cache-test".to_string(),
+            cmdline: String::new(),
+            matching_path: String::new(),
+            pid: -1,
+        };
+        let cache_key = ProcessCacheKey::from(&process_info);
+        cache_app_info(&process_info, None);
+        let cached_at = match APP_INFO_CACHE.read().unwrap().get(&cache_key) {
+            Some(CachedAppInfo::NotFound(cached_at)) => *cached_at,
+            _ => panic!("expected a negative cache entry"),
+        };
+        let expires_at = cached_at + NEGATIVE_CACHE_TTL;
+
+        let before_expiry =
+            lookup_cached_app_info_at(&process_info, expires_at - Duration::from_nanos(1));
+        assert!(matches!(before_expiry, Some(Err(LookupError::IoError(err)))
+            if err.kind() == ErrorKind::NotFound));
+
+        assert!(lookup_cached_app_info_at(&process_info, expires_at).is_none());
+        assert!(!APP_INFO_CACHE.read().unwrap().contains_key(&cache_key));
+
+        let info = AppInfo {
+            app_name: "Recovered app".to_string(),
+            ..AppInfo::default()
+        };
+        cache_app_info(&process_info, Some(info.clone()));
+        let cached_info = lookup_cached_app_info_at(&process_info, expires_at)
+            .expect("expected a cache hit after retrying")
+            .expect("expected the successful result");
+        assert_eq!(cached_info.app_name, info.app_name);
     }
 
     #[test]

@@ -7,10 +7,10 @@ import {
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { AppProfile, AppProfileService, PortapiService } from '@safing/portmaster-api';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Subject, map, of, throwError } from 'rxjs';
 import { INTEGRATION_SERVICE, IntegrationService } from 'src/app/integration';
 import { AppIconComponent } from './app-icon';
-import { AppIconResolver, DefaultIconResolver } from './app-icon-resolver';
+import { AppIconResolver, DefaultIconResolver, ResolvedProfileIcon } from './app-icon-resolver';
 
 function makeProfile(overrides: Partial<AppProfile> = {}): AppProfile {
   return {
@@ -220,7 +220,12 @@ describe('AppIconComponent', () => {
       } as any,
     });
 
-    comp.profile = makeProfile({ ID: 'lazy-app', Icons: [] });
+    comp.profile = makeProfile({
+      ID: 'lazy-app',
+      Name: '<em class="search-result">Firefox</em>',
+      PresentationPath: '/usr/bin/<em class="search-result">firefox</em>',
+      Icons: [],
+    });
     comp.ngOnInit();
 
     expect(watchAppProfile).not.toHaveBeenCalled();
@@ -232,7 +237,7 @@ describe('AppIconComponent', () => {
     if (triggerVisible) {
       (triggerVisible as () => void)();
     }
-    expect(resolveIcon).toHaveBeenCalledTimes(1);
+    expect(resolveIcon).toHaveBeenCalledOnceWith({ Source: 'local', ID: 'lazy-app' });
 
     // Simulate resolver finishing and emitting the new icon filename
     iconResolved$.next({ key: 'local/lazy-app', filename: 'resolved.png' });
@@ -240,50 +245,70 @@ describe('AppIconComponent', () => {
 
     comp.ngOnDestroy();
   });
+
+  it('requests resolution by identity for watched profiles without icons', () => {
+    const observeVisibility = jasmine.createSpy('observeVisibility').and.callFake(
+      (_el: Element, onVisible: () => void) => {
+        onVisible();
+        return () => {
+          // noop
+        };
+      }
+    );
+    const watchAppProfile = jasmine.createSpy('watchAppProfile').and.returnValue(of(makeProfile({ Icons: [] })));
+    const { comp, resolver } = createIconComponent({ watchAppProfile, resolver: { observeVisibility } });
+
+    comp.profile = 'local/app-1';
+    comp.ngOnInit();
+
+    expect(resolver.resolveIcon).toHaveBeenCalledOnceWith({ Source: 'local', ID: 'app-1' });
+    comp.ngOnDestroy();
+  });
+
+  it('cancels pending visibility work when a watched profile gains an icon', () => {
+    const profiles$ = new Subject<AppProfile>();
+    const watchAppProfile = jasmine.createSpy('watchAppProfile').and.returnValue(profiles$);
+    const unobserve = jasmine.createSpy('unobserve');
+    const observeVisibility = jasmine.createSpy('observeVisibility').and.returnValue(unobserve);
+    const { comp, resolver } = createIconComponent({ watchAppProfile, resolver: { observeVisibility } });
+
+    comp.profile = 'local/app-1';
+    comp.ngOnInit();
+    profiles$.next(makeProfile({ Icons: [] }));
+    expect(observeVisibility).toHaveBeenCalledTimes(1);
+    expect(unobserve).not.toHaveBeenCalled();
+
+    profiles$.next(makeProfile());
+    expect(unobserve).toHaveBeenCalledTimes(1);
+    expect(observeVisibility).toHaveBeenCalledTimes(1);
+    expect(resolver.resolveIcon).not.toHaveBeenCalled();
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/deadbeef.png');
+
+    comp.ngOnDestroy();
+    expect(unobserve).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('DefaultIconResolver', () => {
-  it('bounds concurrent resolutions, caches failures, handles errors, and runs outside Angular zone', async () => {
-    let inFlight = 0;
-    let maxInFlight = 0;
-    let getProcessesCalls = 0;
-    let outsideAngularCalls = 0;
+  const iconData = 'data:image/png;base64,aWNvbg==';
 
-    const deferreds: Array<() => void> = [];
+  function setupResolver() {
+    const getAppProfile = jasmine.createSpy('getAppProfile').and.returnValue(of(makeProfile({ Icons: [] })));
+    const getProcessesByProfile = jasmine.createSpy('getProcessesByProfile').and.returnValue(of([]));
+    const setProfileIcon = jasmine.createSpy('setProfileIcon').and.returnValue(of({ filename: 'saved.png' }));
+    const saveProfile = jasmine.createSpy('saveProfile').and.returnValue(of(undefined));
+    const profileService = { getAppProfile, getProcessesByProfile, setProfileIcon, saveProfile };
 
-    const profileService = {
-      getProcessesByProfile: (p: AppProfile): Observable<any[]> => {
-        getProcessesCalls++;
-        if (p.ID === 'error-app') {
-          return throwError(() => new Error('HTTP 500'));
-        }
-        return new Observable((observer) => {
-          inFlight++;
-          maxInFlight = Math.max(maxInFlight, inFlight);
-          deferreds.push(() => {
-            inFlight--;
-            observer.next([]);
-            observer.complete();
-          });
-        });
-      },
-      setProfileIcon: jasmine.createSpy('setProfileIcon').and.returnValue(of({ filename: 'saved.png' })),
-      saveProfile: jasmine.createSpy('saveProfile').and.returnValue(of(undefined)),
-    } as unknown as AppProfileService;
-
+    const getAppIcon = jasmine.createSpy('getAppIcon').and.resolveTo(iconData);
     const integration: Partial<IntegrationService> = {
-      getAppIcon: async () => {
-        throw new Error('not found');
-      },
+      getAppIcon,
     };
 
+    const runOutsideAngular = jasmine.createSpy('runOutsideAngular').and.callFake((fn: () => void) => fn());
     const ngZone = {
-      runOutsideAngular: <T>(fn: (...args: any[]) => T): T => {
-        outsideAngularCalls++;
-        return fn();
-      },
-      run: <T>(fn: (...args: any[]) => T): T => fn(),
-    } as unknown as NgZone;
+      runOutsideAngular,
+      run: <T>(fn: () => T): T => fn(),
+    };
 
     const injector = createEnvironmentInjector(
       [
@@ -295,33 +320,167 @@ describe('DefaultIconResolver', () => {
     );
 
     const resolver = runInInjectionContext(injector, () => new DefaultIconResolver());
+    const resolved: ResolvedProfileIcon[] = [];
+    resolver.iconResolved$.subscribe((icon) => resolved.push(icon));
+    return { resolver, ...profileService, getAppIcon, runOutsideAngular, resolved };
+  }
 
-    // Queue 10 distinct profiles plus 1 erroring profile.
-    resolver.resolveIcon(makeProfile({ ID: 'error-app', Icons: [] }));
-    for (let i = 0; i < 10; i++) {
-      resolver.resolveIcon(makeProfile({ ID: `app-${i}`, Icons: [] }));
+  function flushResolution(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  it('limits concurrency to three, deduplicates requests and retries failures after five minutes', async () => {
+    const { resolver, getAppProfile, getProcessesByProfile, getAppIcon, runOutsideAngular } = setupResolver();
+    const pending$ = new Subject<void>();
+    getAppProfile.and.callFake((_source: string, id: string) => {
+      const profile = makeProfile({ ID: id, Icons: [] });
+      return id === 'app-3' ? of(profile) : pending$.pipe(map(() => profile));
+    });
+    getProcessesByProfile.and.returnValue(throwError(() => new Error('HTTP 500')));
+    getAppIcon.and.rejectWith(new Error('not found'));
+    let now = 1000;
+    spyOn(Date, 'now').and.callFake(() => now);
+
+    for (const id of ['app-0', 'app-1', 'app-2', 'app-3', 'app-0', 'app-3']) {
+      resolver.resolveIcon({ Source: 'local', ID: id });
     }
 
-    // Drain queued microtasks/deferreds iteratively.
-    let guard = 0;
-    while (deferreds.length > 0 && guard < 100) {
-      guard++;
-      const next = deferreds.shift();
-      if (next) {
-        next();
-      }
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    }
+    expect(getAppProfile.calls.allArgs()).toEqual([
+      ['local', 'app-0'], ['local', 'app-1'], ['local', 'app-2'],
+    ]);
+    expect(runOutsideAngular).toHaveBeenCalledTimes(4);
 
-    expect(outsideAngularCalls).toBeGreaterThan(0);
-    expect(maxInFlight).toBeLessThanOrEqual(3);
+    pending$.next();
+    pending$.complete();
+    await flushResolution();
+    expect(getAppProfile).toHaveBeenCalledTimes(4);
+    expect(getAppIcon).toHaveBeenCalledTimes(4);
 
-    // Negative cache: calling resolveIcon again for already-failed app-0 must not re-query.
-    const callsBeforeRetry = getProcessesCalls;
-    resolver.resolveIcon(makeProfile({ ID: 'app-0', Icons: [] }));
-    await Promise.resolve();
-    expect(getProcessesCalls).toBe(callsBeforeRetry);
+    now += 5 * 60 * 1000 - 1;
+    resolver.resolveIcon({ Source: 'local', ID: 'app-3' });
+    expect(getAppProfile).toHaveBeenCalledTimes(4);
+
+    now++;
+    resolver.resolveIcon({ Source: 'local', ID: 'app-3' });
+    await flushResolution();
+    expect(getAppProfile).toHaveBeenCalledTimes(5);
+    expect(getAppIcon).toHaveBeenCalledTimes(5);
   });
+
+  it('uses canonical paths for queued work and saves a clone of the latest profile after upload', async () => {
+    const { resolver, getAppProfile, getProcessesByProfile, getAppIcon, setProfileIcon, saveProfile, resolved } = setupResolver();
+    const blockers$ = new Subject<AppProfile>();
+    const upload$ = new Subject<{ filename: string }>();
+    const displayProfile = makeProfile({
+      ID: 'queued',
+      Name: '<em class="search-result">Firefox</em>',
+      PresentationPath: '/usr/bin/<em class="search-result">firefox</em>',
+      Config: { core: { enabled: false } },
+      Icons: [],
+    });
+    const queuedEdit = makeProfile({
+      ID: 'queued',
+      LinkedPath: '/opt/firefox/bin/firefox',
+      PresentationPath: '/opt/firefox',
+      Config: { core: { enabled: true } },
+      Icons: [],
+    });
+    const latestEdit = { ...queuedEdit, Name: 'Firefox Work', Config: { core: { enabled: false, mode: 'custom' } } };
+    let canonical = makeProfile({ ID: 'queued', Config: { core: { enabled: false } }, Icons: [] });
+    getAppProfile.and.callFake((_source: string, id: string) => id === 'queued' ? of(canonical) : blockers$);
+    setProfileIcon.and.returnValue(upload$);
+
+    for (const id of ['blocker-1', 'blocker-2', 'blocker-3']) {
+      resolver.resolveIcon({ Source: 'local', ID: id });
+    }
+    resolver.resolveIcon(displayProfile);
+    expect(getAppProfile).not.toHaveBeenCalledWith('local', 'queued');
+    canonical = queuedEdit;
+    blockers$.next(makeProfile({ Icons: [{ Type: 'path', Source: 'user', Value: '/icon.png' }] }));
+    blockers$.complete();
+    await flushResolution();
+
+    expect(getProcessesByProfile).toHaveBeenCalledOnceWith(queuedEdit);
+    expect(getAppIcon).toHaveBeenCalledOnceWith({
+      execPath: '/opt/firefox/bin/firefox',
+      cmdline: '/opt/firefox',
+      matchingPath: '/opt/firefox',
+      pid: -1,
+    });
+    expect(setProfileIcon).toHaveBeenCalledOnceWith(jasmine.any(ArrayBuffer), 'image/png');
+    expect(saveProfile).not.toHaveBeenCalled();
+
+    canonical = latestEdit;
+    upload$.next({ filename: 'saved.png' });
+    upload$.complete();
+    await flushResolution();
+
+    expect(getAppProfile.calls.allArgs().filter(([, id]) => id === 'queued')).toEqual([
+      ['local', 'queued'], ['local', 'queued'], ['local', 'queued'],
+    ]);
+    expect(saveProfile).toHaveBeenCalledOnceWith({
+      ...latestEdit,
+      Icons: [{ Type: 'api', Source: 'ui', Value: 'saved.png' }],
+    });
+    const saved = saveProfile.calls.mostRecent().args[0] as AppProfile;
+    expect(saved).not.toBe(latestEdit);
+    expect(saved.Config).not.toBe(latestEdit.Config);
+    expect(latestEdit.Icons).toEqual([]);
+    expect(resolved).toEqual([{ key: 'local/queued', filename: 'saved.png' }]);
+  });
+
+  for (const [type, value, emits] of [
+    ['api', 'existing.png', true],
+    ['api', '', false],
+    ['path', '/icon.png', false],
+  ] as const) {
+    it(`skips resolution for a canonical ${type} icon with value ${JSON.stringify(value)}`, async () => {
+      const { resolver, getAppProfile, getProcessesByProfile, getAppIcon, setProfileIcon, saveProfile, resolved } = setupResolver();
+      getAppProfile.and.returnValue(of(makeProfile({ Icons: [{ Type: type, Source: 'user', Value: value }] })));
+
+      resolver.resolveIcon({ Source: 'local', ID: 'app-1' });
+      await flushResolution();
+
+      expect(getProcessesByProfile).not.toHaveBeenCalled();
+      expect(getAppIcon).not.toHaveBeenCalled();
+      expect(setProfileIcon).not.toHaveBeenCalled();
+      expect(saveProfile).not.toHaveBeenCalled();
+      expect(resolved).toEqual(emits ? [{ key: 'local/app-1', filename: value }] : []);
+    });
+  }
+
+  for (const stage of ['lookup', 'upload'] as const) {
+    it(`preserves a user icon added during ${stage}`, async () => {
+      const { resolver, getAppProfile, getAppIcon, setProfileIcon, saveProfile, resolved } = setupResolver();
+      const iconless = of(makeProfile({ Icons: [] }));
+      const withIcon = of(makeProfile({ Icons: [{ Type: 'api', Source: 'user', Value: 'user.png' }] }));
+      getAppProfile.and.returnValues(...(stage === 'lookup' ? [iconless, withIcon] : [iconless, iconless, withIcon]));
+
+      resolver.resolveIcon({ Source: 'local', ID: 'app-1' });
+      await flushResolution();
+
+      expect(getAppIcon).toHaveBeenCalledTimes(1);
+      expect(setProfileIcon).toHaveBeenCalledTimes(stage === 'lookup' ? 0 : 1);
+      expect(saveProfile).not.toHaveBeenCalled();
+      expect(resolved).toEqual([{ key: 'local/app-1', filename: 'user.png' }]);
+    });
+  }
+
+  for (const [stage, failedRead] of [['initial lookup', 1], ['before upload', 2], ['before save', 3]] as const) {
+    it(`handles a failed profile read ${stage}`, async () => {
+      const { resolver, getAppProfile, setProfileIcon, saveProfile, resolved } = setupResolver();
+      let reads = 0;
+      getAppProfile.and.callFake(() => ++reads === failedRead
+        ? throwError(() => new Error('profile unavailable'))
+        : of(makeProfile({ Icons: [] })));
+
+      resolver.resolveIcon({ Source: 'local', ID: 'app-1' });
+      await flushResolution();
+
+      expect(getAppProfile).toHaveBeenCalledTimes(failedRead);
+      expect(setProfileIcon).toHaveBeenCalledTimes(failedRead === 3 ? 1 : 0);
+      expect(saveProfile).not.toHaveBeenCalled();
+      expect(resolved).toEqual([]);
+    });
+  }
 });

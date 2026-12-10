@@ -211,6 +211,43 @@ describe('AppOverviewComponent', () => {
     comp.ngOnDestroy();
   });
 
+  it('keeps the highlight flag synchronized with displayed profiles while typing and clearing search', () => {
+    const profile = makeProfile(1, { Name: 'Firefox', PresentationPath: '/usr/bin/firefox' });
+    const { comp, level$ } = setup(of([profile]));
+    const clock = jasmine.clock();
+    clock.install();
+    clock.mockDate();
+
+    try {
+      comp.ngOnInit();
+      comp.searchApps('firefox');
+
+      expect(comp.searchTerm).toBe('firefox');
+      expect(comp.hasSearchHighlight).toBeFalse();
+      expect(comp.visibleProfiles[0].Name).toBe('Firefox');
+
+      clock.tick(100);
+      expect(comp.hasSearchHighlight).toBeTrue();
+      expect(comp.visibleProfiles[0].Name).toBe('<em class="search-result">Firefox</em>');
+      expect(comp.visibleProfiles[0].PresentationPath).toBe('/usr/bin/<em class="search-result">firefox</em>');
+      expect(profile.Name).toBe('Firefox');
+
+      comp.searchApps('');
+      level$.next(ExpertiseLevel.Expert);
+      expect(comp.searchTerm).toBe('');
+      expect(comp.hasSearchHighlight).toBeTrue();
+      expect(comp.visibleProfiles[0].Name).toContain('<em ');
+
+      clock.tick(100);
+      expect(comp.hasSearchHighlight).toBeFalse();
+      expect(comp.visibleProfiles[0].Name).toBe('Firefox');
+      expect(comp.visibleProfiles[0].PresentationPath).toBe('/usr/bin/firefox');
+    } finally {
+      comp.ngOnDestroy();
+      clock.uninstall();
+    }
+  });
+
   it('coalesces rapid bursts of profile updates instead of reprocessing every synchronous emission', async () => {
     const profiles$ = new Subject<AppProfile[]>();
     const searchSpy = spyOn(FuzzySearchService.prototype, 'searchList').and.callThrough();

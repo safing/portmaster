@@ -20,6 +20,7 @@ import {
   PortapiService,
   Setting,
   StringSetting,
+  deepClone,
   releaseLevelFromName,
 } from '@safing/portmaster-api';
 import { BehaviorSubject, Subscription, combineLatest } from 'rxjs';
@@ -330,9 +331,8 @@ export class ConfigSettingsViewComponent
             ],
           });
 
-          // The search service wraps the items in a search-result object.
-          // Unwrap them now.
-          settings = filtered.map((res) => res.item);
+          // Setting editors mutate their input when unlocking defaults.
+          settings = filtered.map((res) => deepClone(res.item));
 
           // use order-annotations to sort the settings. This affects the order of
           // the categories as well as the settings inside the categories.
