@@ -36,6 +36,7 @@ var (
 	nameserverIPMatcher      func(ip net.IP) bool
 	nameserverIPMatcherSet   = abool.New()
 	nameserverIPMatcherReady = abool.New()
+	submitDNSCheckDomain     = compat.SubmitDNSCheckDomain
 
 	externalVerdictHandler atomic.Pointer[ExtVerdictHandlerFunc]
 
@@ -537,8 +538,8 @@ func filterHandler(conn *network.Connection, pkt packet.Packet) {
 	switch {
 	case shouldInspectDNSConnection(conn, pkt, !filterConnection):
 		conn.Inspecting = true
-		inspectDNSPacket(conn, pkt)
 		conn.UpdateFirewallHandler(inspectDNSPacket)
+		inspectDNSPacket(conn, pkt)
 	case conn.Inspecting && !looksLikeOutgoingDNSRequest(conn):
 		log.Tracer(pkt.Ctx()).Trace("filter: start inspecting")
 		conn.UpdateFirewallHandler(inspectAndVerdictHandler)
@@ -747,7 +748,7 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 	// Parse and block invalid packets when bypass prevention is active.
 	err = dnsPacket.Unpack(pkt.Payload())
 	if err != nil {
-		shouldBlockNonDNS := conn.Process().Pid != ownPID
+		shouldBlockNonDNS := filterEnabled() && conn.Process().Pid != ownPID
 		if shouldBlockNonDNS {
 			if lp := conn.Process().Profile(); lp != nil {
 				lp.LockForUsage()
@@ -774,8 +775,7 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 	// Packet was parsed.
 	// Allow it but only after the answer was added to the cache.
 	defer func() {
-		err = pkt.Accept()
-		if err != nil {
+		if err := acceptDNSPacket(conn, pkt); err != nil {
 			log.Errorf("filter: failed to accept dns packet: %s", err)
 		}
 	}()
@@ -793,7 +793,7 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 	if strings.HasSuffix(fqdn, compat.DNSCheckInternalDomainScope) {
 		if !dnsPacket.Response {
 			subdomain := strings.TrimSuffix(fqdn, compat.DNSCheckInternalDomainScope)
-			_ = compat.SubmitDNSCheckDomain(subdomain)
+			_ = submitDNSCheckDomain(subdomain)
 			log.Infof("packet_handler: self-check domain received")
 		}
 		// No need to parse the answer.
@@ -836,6 +836,20 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 
 	// Save to cache
 	UpdateIPsAndCNAMEs(query, rrCache, conn)
+}
+
+func acceptDNSPacket(conn *network.Connection, pkt packet.Packet) error {
+	type acceptFinaler interface {
+		AcceptFinal() error
+	}
+
+	if proc := conn.Process(); !conn.Inbound && pkt.IsOutbound() && (conn.PID == ownPID || (proc != nil && proc.Pid == ownPID)) {
+		// Finalize this packet while keeping the connection eligible for inspection.
+		if finaler, ok := pkt.(acceptFinaler); ok {
+			return finaler.AcceptFinal()
+		}
+	}
+	return pkt.Accept()
 }
 
 func icmpFilterHandler(conn *network.Connection, pkt packet.Packet) {

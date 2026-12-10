@@ -139,6 +139,7 @@ func runFirewallTests(m *testing.M) int {
 	must(inst.profileMod.Start(), "profile.Start")
 	must(inst.resolverM.Start(), "resolver.Start")
 	must(inst.networkMod.Start(), "network.Start")
+	network.SetDefaultFirewallHandler(defaultFirewallHandler)
 	getConfig()
 
 	_ = SetNameserverIPMatcher(func(ip net.IP) bool {
@@ -159,6 +160,7 @@ type fakeDNSPacket struct {
 	payload []byte
 
 	accepts               int
+	acceptFinals          int
 	permanentAccepts      int
 	permanentAcceptFinals int
 	blocks                int
@@ -190,6 +192,11 @@ func (p *fakeDNSPacket) Payload() []byte       { return p.payload }
 
 func (p *fakeDNSPacket) Accept() error {
 	p.accepts++
+	return nil
+}
+
+func (p *fakeDNSPacket) AcceptFinal() error {
+	p.acceptFinals++
 	return nil
 }
 
@@ -284,6 +291,14 @@ func setConfiguredNameservers(t *testing.T, servers []string) {
 	t.Fatalf("resolver IsDisabled() = %v, want %v", testInst.resolverM.IsDisabled(), wantDisabled)
 }
 
+// Override the getter for this test without notifying unrelated config listeners.
+func disableFirewallOption(t *testing.T, option *config.BoolOption) {
+	t.Helper()
+	original := *option
+	*option = func() bool { return false }
+	t.Cleanup(func() { *option = original })
+}
+
 func spawnHelperProcess(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command("sleep", "60")
@@ -351,7 +366,31 @@ func updateProfileConfig(t *testing.T, proc *process.Process, cfg map[string]any
 func TestFilterHandlerInspectsOwnSelfCheckDNSWhenResolverDisabled(t *testing.T) { //nolint:paralleltest // Mutates package-level firewall/resolver state.
 	setConfiguredNameservers(t, []string{})
 
-	query := packDNSQuery(t, "aselfcheck123b"+compat.DNSCheckInternalDomainScope)
+	t.Run("privacy filter enabled", func(t *testing.T) {
+		if !filterEnabled() {
+			t.Fatal("expected privacy filter to be enabled")
+		}
+		testOwnSelfCheckDNS(t)
+	})
+	t.Run("privacy filter disabled", func(t *testing.T) {
+		disableFirewallOption(t, &filterEnabled)
+		testOwnSelfCheckDNS(t)
+	})
+}
+
+func testOwnSelfCheckDNS(t *testing.T) {
+	t.Helper()
+	const subdomain = "aselfcheck123b"
+	domain := subdomain + compat.DNSCheckInternalDomainScope
+	var submittedDomains []string
+	submit := submitDNSCheckDomain
+	submitDNSCheckDomain = func(domain string) net.IP {
+		submittedDomains = append(submittedDomains, domain)
+		return submit(domain)
+	}
+	t.Cleanup(func() { submitDNSCheckDomain = submit })
+
+	query := packDNSQuery(t, domain)
 	pkt := newFakeDNSPacket(
 		net.IPv4(192, 168, 44, 26), 54321,
 		net.IPv4(192, 168, 44, 1), 53,
@@ -367,9 +406,25 @@ func TestFilterHandlerInspectsOwnSelfCheckDNSWhenResolverDisabled(t *testing.T) 
 	if !inspecting {
 		t.Fatalf("expected Portmaster's own self-check DNS connection to be inspected when resolver is disabled")
 	}
-	if pkt.accepts != 1 || pkt.permanentAcceptFinals != 0 || pkt.permanentAccepts != 0 {
-		t.Fatalf("expected packet to be handled by inspectDNSPacket (accepts=1, permanent=0), got accepts=%d permanentAccepts=%d permanentAcceptFinals=%d",
-			pkt.accepts, pkt.permanentAccepts, pkt.permanentAcceptFinals)
+	if pkt.acceptFinals != 1 || pkt.accepts != 0 || pkt.permanentAcceptFinals != 0 || pkt.permanentAccepts != 0 {
+		t.Fatalf("expected one AcceptFinal for the outbound query, got acceptFinals=%d accepts=%d permanentAccepts=%d permanentAcceptFinals=%d",
+			pkt.acceptFinals, pkt.accepts, pkt.permanentAccepts, pkt.permanentAcceptFinals)
+	}
+	if len(submittedDomains) != 1 || submittedDomains[0] != subdomain {
+		t.Fatalf("expected one self-check submission for %q, got %v", subdomain, submittedDomains)
+	}
+
+	respPkt := newFakeDNSPacket(pkt.Info().Dst, 53, pkt.Info().Src, pkt.Info().SrcPort,
+		ownPID, true, packDNSResponse(t, domain, net.IPv4(192, 168, 44, 2)))
+	conn.Lock()
+	inspectDNSPacket(conn, respPkt)
+	conn.Unlock()
+	if respPkt.accepts != 1 || respPkt.acceptFinals != 0 || respPkt.permanentAccepts != 0 || respPkt.permanentAcceptFinals != 0 {
+		t.Fatalf("expected one Accept for the inbound reply, got accepts=%d acceptFinals=%d permanentAccepts=%d permanentAcceptFinals=%d",
+			respPkt.accepts, respPkt.acceptFinals, respPkt.permanentAccepts, respPkt.permanentAcceptFinals)
+	}
+	if len(submittedDomains) != 1 {
+		t.Fatalf("expected no further self-check submission for the reply, got %v", submittedDomains)
 	}
 }
 
@@ -392,8 +447,8 @@ func TestFilterHandlerInspectsOwnSelfCheckLocalhostDNSWhenNoDNSMonitor(t *testin
 	if !inspecting {
 		t.Fatalf("expected Portmaster's own self-check query to localhost DNS to be inspected when no OS DNS monitor is active")
 	}
-	if pkt.accepts != 1 {
-		t.Fatalf("expected inspectDNSPacket to accept query once, got accepts=%d", pkt.accepts)
+	if pkt.acceptFinals != 1 {
+		t.Fatalf("expected inspectDNSPacket to accept query once, got acceptFinals=%d", pkt.acceptFinals)
 	}
 }
 
@@ -602,6 +657,8 @@ func TestInspectDNSPacketNonDNSPayloadRespectsPreventBypassing(t *testing.T) { /
 	}
 
 	// Case 2: PreventBypassing disabled -> non-DNS UDP/53 packet is accepted and inspection stops.
+	disableFirewallOption(t, &permanentVerdicts)
+
 	pidAllowed := spawnHelperProcess(t)
 	procAllowed, err := process.GetOrFindProcess(context.Background(), pidAllowed)
 	if err != nil {
@@ -615,11 +672,20 @@ func TestInspectDNSPacketNonDNSPayloadRespectsPreventBypassing(t *testing.T) { /
 		net.IPv4(192, 168, 44, 1), 53,
 		pidAllowed, false, []byte("not-a-dns-packet"),
 	)
+	followup := newFakeDNSPacket(pktAllowed.Info().Src, pktAllowed.Info().SrcPort,
+		pktAllowed.Info().Dst, 53, pidAllowed, false, packDNSQuery(t, "example.com."))
 	connAllowed := buildCompleteConn(t, pktAllowed)
 	connAllowed.Lock()
+	connAllowed.SetFirewallHandler(filterHandler)
 	filterHandler(connAllowed, pktAllowed)
 	verdictAllowed := connAllowed.Verdict
 	inspectingAllowed := connAllowed.Inspecting
+
+	// With inspection stopped, HandlePacket applies the default verdict synchronously.
+	// Holding the connection lock prevents a still-registered handler from running.
+	connAllowed.HandlePacket(followup)
+	followupAccepts := followup.accepts
+	connAllowed.StopFirewallHandler()
 	connAllowed.Unlock()
 
 	if verdictAllowed != network.VerdictAccept || inspectingAllowed {
@@ -629,6 +695,72 @@ func TestInspectDNSPacketNonDNSPayloadRespectsPreventBypassing(t *testing.T) { /
 	if pktAllowed.permanentBlocks != 0 || pktAllowed.blocks != 0 {
 		t.Fatalf("expected no block verdict when PreventBypassing=false, got blocks=%d permanentBlocks=%d",
 			pktAllowed.blocks, pktAllowed.permanentBlocks)
+	}
+	if pktAllowed.accepts != 1 || pktAllowed.permanentAccepts != 0 {
+		t.Fatalf("expected a non-permanent accept, got accepts=%d permanentAccepts=%d",
+			pktAllowed.accepts, pktAllowed.permanentAccepts)
+	}
+	if followupAccepts != 1 {
+		t.Fatalf("expected the follow-up packet to reach the default handler directly, got accepts=%d", followupAccepts)
+	}
+}
+
+func TestInspectDNSPacketWithPrivacyFilterDisabled(t *testing.T) { //nolint:paralleltest // Mutates package-level firewall/resolver state.
+	setConfiguredNameservers(t, []string{})
+	disableFirewallOption(t, &filterEnabled)
+
+	pid := spawnHelperProcess(t)
+	proc, err := process.GetOrFindProcess(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("GetOrFindProcess failed: %v", err)
+	}
+	updateProfileConfig(t, proc, nil)
+	lp := proc.Profile()
+	lp.LockForUsage()
+	preventBypassing := lp.PreventBypassing()
+	lp.UnlockForUsage()
+	if !preventBypassing {
+		t.Fatal("expected default PreventBypassing to be enabled")
+	}
+
+	localIP, serverIP := net.IPv4(192, 168, 44, 26), net.IPv4(192, 168, 44, 1)
+	malformed := newFakeDNSPacket(localIP, 54331, serverIP, 53, pid, false, []byte("not-a-dns-packet"))
+	conn := buildCompleteConn(t, malformed)
+	conn.Lock()
+	filterHandler(conn, malformed)
+	verdict, inspecting := conn.Verdict, conn.Inspecting
+	conn.Unlock()
+	if verdict != network.VerdictAccept || inspecting || malformed.permanentAccepts != 1 || malformed.blocks != 0 || malformed.permanentBlocks != 0 {
+		t.Fatalf("expected malformed payload to pass via verdictHandler and stop inspection, got verdict=%s inspecting=%v permanentAccepts=%d blocks=%d permanentBlocks=%d",
+			verdict, inspecting, malformed.permanentAccepts, malformed.blocks, malformed.permanentBlocks)
+	}
+
+	const domain = "passive-dns.example.org."
+	query := newFakeDNSPacket(localIP, 54332, serverIP, 53, pid, false, packDNSQuery(t, domain))
+	conn = buildCompleteConn(t, query)
+	conn.Lock()
+	filterHandler(conn, query)
+	inspecting = conn.Inspecting
+	conn.Unlock()
+	if !inspecting || query.accepts != 1 || query.acceptFinals != 0 {
+		t.Fatalf("expected valid query to be inspected and accepted, got inspecting=%v accepts=%d acceptFinals=%d",
+			inspecting, query.accepts, query.acceptFinals)
+	}
+
+	answerIP := net.IPv4(93, 184, 216, 45)
+	answer := newFakeDNSPacket(serverIP, 53, localIP, 54332, pid, true, packDNSResponse(t, domain, answerIP))
+	conn.Lock()
+	inspectDNSPacket(conn, answer)
+	conn.Unlock()
+	if answer.accepts != 1 || answer.acceptFinals != 0 {
+		t.Fatalf("expected valid answer to be accepted, got accepts=%d acceptFinals=%d", answer.accepts, answer.acceptFinals)
+	}
+	ipInfo, err := resolver.GetIPInfo(lp.LocalProfile().ID, answerIP.String())
+	if err != nil {
+		t.Fatalf("expected DNS answer to be cached: %v", err)
+	}
+	if mostRecent := ipInfo.MostRecentDomain(); mostRecent == nil || mostRecent.Domain != domain {
+		t.Fatalf("expected cached domain %q, got %+v", domain, mostRecent)
 	}
 }
 

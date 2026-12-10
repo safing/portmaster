@@ -76,6 +76,7 @@ func init() {
 		"filter PORTMASTER-FILTER -m connmark --mark 1710 -j RETURN",
 		"filter PORTMASTER-FILTER -m connmark --mark 1709 -j ACCEPT",
 		"filter PORTMASTER-FILTER -m mark --mark 1700 -j RETURN",
+		"filter PORTMASTER-FILTER -m mark --mark 1703 -j ACCEPT",
 		// Accepting ICMP packets with mark 1701 is required for rejecting to work,
 		// as the rejection ICMP packet will have the same mark. Blocked ICMP
 		// packets will always result in a drop within the Portmaster.
@@ -131,6 +132,7 @@ func init() {
 		"filter PORTMASTER-FILTER -m connmark --mark 1710 -j RETURN",
 		"filter PORTMASTER-FILTER -m connmark --mark 1709 -j ACCEPT",
 		"filter PORTMASTER-FILTER -m mark --mark 1700 -j RETURN",
+		"filter PORTMASTER-FILTER -m mark --mark 1703 -j ACCEPT",
 		"filter PORTMASTER-FILTER -m mark --mark 1701 -p icmpv6 -j RETURN",
 		"filter PORTMASTER-FILTER -m mark --mark 1701 -j REJECT --reject-with icmp6-adm-prohibited",
 		"filter PORTMASTER-FILTER -m mark --mark 1702 -j DROP",
