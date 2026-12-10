@@ -12,6 +12,7 @@ import (
 	"github.com/safing/portmaster/base/config"
 	"github.com/safing/portmaster/base/log"
 	_ "github.com/safing/portmaster/service/core"
+	"github.com/safing/portmaster/service/firewall/interception/dnsmonitor"
 	"github.com/safing/portmaster/service/mgr"
 	"github.com/safing/portmaster/service/netquery"
 	"github.com/safing/portmaster/service/network"
@@ -169,4 +170,5 @@ type instance interface {
 	Network() *network.Network
 	NetQuery() *netquery.NetQuery
 	Resolver() *resolver.ResolverModule
+	DNSMonitor() *dnsmonitor.DNSMonitor
 }

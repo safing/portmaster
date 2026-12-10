@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"strings"
+	"sync/atomic"
 
 	"github.com/miekg/dns"
 
@@ -26,6 +27,15 @@ type DNSMonitor struct {
 	mgr      *mgr.Manager
 
 	listener *Listener
+	active   atomic.Bool
+}
+
+// IsActive reports whether the OS-level DNS monitor listener is currently active.
+func (dl *DNSMonitor) IsActive() bool {
+	if dl == nil {
+		return false
+	}
+	return dl.active.Load()
 }
 
 // Manager returns the module manager.
@@ -47,6 +57,7 @@ func (dl *DNSMonitor) Start() error {
 
 // Stop stops the module.
 func (dl *DNSMonitor) Stop() error {
+	dl.active.Store(false)
 	if dl.listener != nil {
 		err := dl.listener.stop()
 		if err != nil {

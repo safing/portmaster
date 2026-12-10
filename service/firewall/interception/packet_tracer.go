@@ -31,6 +31,14 @@ func (p *tracedPacket) Accept() error {
 	return p.Packet.Accept()
 }
 
+func (p *tracedPacket) AcceptFinal() error {
+	if finaler, ok := p.Packet.(interface{ AcceptFinal() error }); ok {
+		defer p.markServed("accept-final")
+		return finaler.AcceptFinal()
+	}
+	return p.Accept()
+}
+
 func (p *tracedPacket) Block() error {
 	defer p.markServed("block")
 	return p.Packet.Block()

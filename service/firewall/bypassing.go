@@ -58,8 +58,7 @@ func PreventBypassing(ctx context.Context, conn *network.Connection) (endpoints.
 	// Block bypass attempts using an (encrypted) DNS server.
 	switch {
 	case looksLikeOutgoingDNSRequest(conn) && module.instance.Resolver().IsDisabled():
-		// Allow. Packet will be analyzed and blocked if its not a dns request, before sent.
-		conn.Inspecting = true
+		// Allow. Outbound UDP/53 packets will be inspected in filterHandler if accepted.
 		return endpoints.NoMatch, "", nil
 	case conn.Entity.Port == 53:
 		return endpoints.Denied,

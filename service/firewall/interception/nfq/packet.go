@@ -21,6 +21,7 @@ const (
 	MarkAccept          = 1700 // 0x6a4
 	MarkBlock           = 1701 // 0x6a5
 	MarkDrop            = 1702 // 0x6a6
+	MarkAcceptFinalOnce = 1703 // 0x6a7 Accept and finalize only this packet.
 	MarkAcceptFinal     = 1709 // 0x6ad Accept and finalize the decision in iptables. This should only be used for Portmaster-owned outbound connections.
 	MarkAcceptAlways    = 1710 // 0x6ae
 	MarkBlockAlways     = 1711 // 0x6af
@@ -38,6 +39,8 @@ func markToString(mark int) string {
 		return "Block"
 	case MarkDrop:
 		return "Drop"
+	case MarkAcceptFinalOnce:
+		return "AcceptFinalOnce"
 	case MarkAcceptFinal:
 		return "AcceptFinal"
 	case MarkAcceptAlways:
@@ -143,6 +146,10 @@ func (pkt *packet) setMark(mark int) error {
 
 func (pkt *packet) Accept() error {
 	return pkt.mark(MarkAccept)
+}
+
+func (pkt *packet) AcceptFinal() error {
+	return pkt.mark(MarkAcceptFinalOnce)
 }
 
 func (pkt *packet) Block() error {

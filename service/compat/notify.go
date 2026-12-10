@@ -111,7 +111,14 @@ func systemCompatOrManualDNSIssue() *systemIssue {
 	return manualDNSSetupRequired
 }
 
-func (issue *systemIssue) notify(err error) { //nolint // TODO: Should we use the error?
+func (issue *systemIssue) formatMessage(err error) string {
+	if err == nil {
+		return issue.message
+	}
+	return fmt.Sprintf("%s\n\nDetails: %s", issue.message, err)
+}
+
+func (issue *systemIssue) notify(err error) {
 	systemIssueNotificationLock.Lock()
 	defer systemIssueNotificationLock.Unlock()
 
@@ -130,7 +137,7 @@ func (issue *systemIssue) notify(err error) { //nolint // TODO: Should we use th
 		EventID:          issue.id,
 		Type:             issue.level,
 		Title:            issue.title,
-		Message:          issue.message,
+		Message:          issue.formatMessage(err),
 		ShowOnSystem:     true,
 		AvailableActions: issue.actions,
 	}

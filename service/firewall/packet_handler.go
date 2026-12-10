@@ -36,6 +36,7 @@ var (
 	nameserverIPMatcher      func(ip net.IP) bool
 	nameserverIPMatcherSet   = abool.New()
 	nameserverIPMatcherReady = abool.New()
+	submitDNSCheckDomain     = compat.SubmitDNSCheckDomain
 
 	externalVerdictHandler atomic.Pointer[ExtVerdictHandlerFunc]
 
@@ -535,17 +536,78 @@ func filterHandler(conn *network.Connection, pkt packet.Packet) {
 
 	// Decide how to continue handling connection.
 	switch {
-	case conn.Inspecting && looksLikeOutgoingDNSRequest(conn):
-		inspectDNSPacket(conn, pkt)
+	case shouldInspectDNSConnection(conn, pkt, !filterConnection):
+		conn.Inspecting = true
 		conn.UpdateFirewallHandler(inspectDNSPacket)
-	case conn.Inspecting:
+		inspectDNSPacket(conn, pkt)
+	case conn.Inspecting && !looksLikeOutgoingDNSRequest(conn):
 		log.Tracer(pkt.Ctx()).Trace("filter: start inspecting")
 		conn.UpdateFirewallHandler(inspectAndVerdictHandler)
 		inspectAndVerdictHandler(conn, pkt)
 	default:
+		conn.Inspecting = false
 		conn.StopFirewallHandler()
 		verdictHandler(conn, pkt)
 	}
+}
+
+func shouldInspectDNSConnection(conn *network.Connection, pkt packet.Packet, preAuthenticated bool) bool {
+	// Only inspect DNS packets when Portmaster's own resolver is disabled.
+	if module == nil || module.instance == nil || module.instance.Resolver() == nil || !module.instance.Resolver().IsDisabled() {
+		return false
+	}
+
+	// Only inspect connections that were accepted by the firewall.
+	// Never override block, drop, undecided, or reroute verdicts.
+	if conn.Verdict != network.VerdictAccept {
+		return false
+	}
+
+	// Do not inspect Portmaster's own pre-authenticated connections
+	// (e.g. internal resolver queries or split-tunnel proxy connections).
+	if preAuthenticated {
+		return false
+	}
+
+	// Only inspect outbound UDP/53 traffic.
+	if !looksLikeOutgoingDNSRequest(conn) {
+		return false
+	}
+
+	// Do not inspect traffic destined for Portmaster's own nameserver.
+	if nameserverIPMatcherReady.IsSet() && nameserverIPMatcher(pkt.Info().Dst) {
+		return false
+	}
+
+	// Do not inspect multicast traffic sent by Portmaster itself.
+	if conn.Process().Pid == ownPID && conn.Entity.IPScope == netutils.LocalMulticast {
+		return false
+	}
+
+	dnsMonitorActive := module.instance.DNSMonitor() != nil && module.instance.DNSMonitor().IsActive()
+
+	// If an OS DNS monitor (Windows ETW or systemd-resolved varlink) is active,
+	// let it handle the system resolver's own traffic and local stub queries.
+	if dnsMonitorActive {
+		if conn.Process().IsSystemResolver() {
+			return false
+		}
+		if conn.Entity.IPScope.IsLocalhost() {
+			return false
+		}
+		return true
+	}
+
+	// Without an active OS DNS monitor (e.g. Linux without systemd-resolved):
+	// - Inspect Portmaster's own non-pre-authenticated DNS queries (compat self-check),
+	//   including queries to localhost resolvers (e.g. dnsmasq, unbound, systemd-resolved < 256).
+	// - Inspect non-localhost outbound UDP/53 queries (including from system resolvers like dnsmasq)
+	//   so DNS answers are observed and cached.
+	if conn.Entity.IPScope.IsLocalhost() && conn.Process().Pid != ownPID {
+		return false
+	}
+
+	return true
 }
 
 // FilterConnection runs all the filtering (and tunneling) procedures.
@@ -667,6 +729,14 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 		return
 	}
 
+	// Respect non-accept verdicts if the connection verdict changed.
+	if conn.Verdict != network.VerdictAccept {
+		conn.Inspecting = false
+		conn.StopFirewallHandler()
+		verdictHandler(conn, pkt)
+		return
+	}
+
 	dnsPacket := new(dns.Msg)
 	err := pkt.LoadPacketData()
 	if err != nil {
@@ -675,9 +745,23 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 		return
 	}
 
-	// Parse and block invalid packets.
+	// Parse and block invalid packets when bypass prevention is active.
 	err = dnsPacket.Unpack(pkt.Payload())
 	if err != nil {
+		shouldBlockNonDNS := filterEnabled() && conn.Process().Pid != ownPID
+		if shouldBlockNonDNS {
+			if lp := conn.Process().Profile(); lp != nil {
+				lp.LockForUsage()
+				shouldBlockNonDNS = lp.PreventBypassing()
+				lp.UnlockForUsage()
+			}
+		}
+		if !shouldBlockNonDNS {
+			conn.Inspecting = false
+			conn.StopFirewallHandler()
+			verdictHandler(conn, pkt)
+			return
+		}
 		err = pkt.PermanentBlock()
 		if err != nil {
 			log.Errorf("filter: failed to block packet: %s", err)
@@ -691,8 +775,7 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 	// Packet was parsed.
 	// Allow it but only after the answer was added to the cache.
 	defer func() {
-		err = pkt.Accept()
-		if err != nil {
+		if err := acceptDNSPacket(conn, pkt); err != nil {
 			log.Errorf("filter: failed to accept dns packet: %s", err)
 		}
 	}()
@@ -708,9 +791,11 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 
 	// Check for compat check dns request.
 	if strings.HasSuffix(fqdn, compat.DNSCheckInternalDomainScope) {
-		subdomain := strings.TrimSuffix(fqdn, compat.DNSCheckInternalDomainScope)
-		_ = compat.SubmitDNSCheckDomain(subdomain)
-		log.Infof("packet_handler: self-check domain received")
+		if !dnsPacket.Response {
+			subdomain := strings.TrimSuffix(fqdn, compat.DNSCheckInternalDomainScope)
+			_ = submitDNSCheckDomain(subdomain)
+			log.Infof("packet_handler: self-check domain received")
+		}
 		// No need to parse the answer.
 		return
 	}
@@ -751,6 +836,20 @@ func inspectDNSPacket(conn *network.Connection, pkt packet.Packet) {
 
 	// Save to cache
 	UpdateIPsAndCNAMEs(query, rrCache, conn)
+}
+
+func acceptDNSPacket(conn *network.Connection, pkt packet.Packet) error {
+	type acceptFinaler interface {
+		AcceptFinal() error
+	}
+
+	if proc := conn.Process(); !conn.Inbound && pkt.IsOutbound() && (conn.PID == ownPID || (proc != nil && proc.Pid == ownPID)) {
+		// Finalize this packet while keeping the connection eligible for inspection.
+		if finaler, ok := pkt.(acceptFinaler); ok {
+			return finaler.AcceptFinal()
+		}
+	}
+	return pkt.Accept()
 }
 
 func icmpFilterHandler(conn *network.Connection, pkt packet.Packet) {
