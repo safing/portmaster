@@ -48,6 +48,8 @@ func initializeSessions(module *DNSMonitor, listener *Listener) error {
 	}
 	// Start listener
 	module.mgr.Go("etw-dns-event-listener", func(w *mgr.WorkerCtx) error {
+		module.active.Store(true)
+		defer module.active.Store(false)
 		return listener.etw.StartTrace()
 	})
 	return nil

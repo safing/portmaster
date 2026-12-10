@@ -68,6 +68,9 @@ func newListener(module *DNSMonitor) (*Listener, error) {
 			}
 		}
 
+		module.active.Store(true)
+		defer module.active.Store(false)
+
 		for {
 			queryResult := QueryResult{}
 			// Receive the next event from the resolver.
