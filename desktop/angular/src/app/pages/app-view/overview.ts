@@ -8,6 +8,7 @@ import {
 import {
   AppProfile,
   AppProfileService,
+  ExpertiseLevel,
   Netquery,
   trackById,
 } from '@safing/portmaster-api';
@@ -29,10 +30,18 @@ import {
   ImportConfig,
   ImportDialogComponent,
 } from 'src/app/shared/config/import-dialog/import-dialog.component';
+import { ExpertiseService } from 'src/app/shared/expertise';
 
 interface LocalAppProfile extends AppProfile {
   hasConfigChanges: boolean;
   selected: boolean;
+}
+
+type ProfileSection = 'running' | 'recentlyEdited' | 'all';
+
+interface SelectionAnchor {
+  section: ProfileSection;
+  key: string;
 }
 
 @Component({
@@ -62,13 +71,20 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
   /** total number of profiles */
   total: number = 0;
 
+  appliedSearchTerm = '';
+
+  selectionAnchor: SelectionAnchor | null = null;
+
+  private latestRawProfiles: AppProfile[] = [];
+
+  private activeProfileIDs: string[] = [];
+
   /** Whether or not we are in profile-selection mode */
   set selectMode(v: any) {
     this._selectMode = coerceBooleanProperty(v);
 
-    // reset all previous profile selections
     if (!this._selectMode) {
-      this.profiles.forEach((profile) => (profile.selected = false));
+      this.deselectAll();
     }
   }
   get selectMode() {
@@ -78,8 +94,25 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
 
   get selectedProfileCount() {
     return this.profiles.reduce(
-      (sum, profile) => (profile.selected ? sum + 1 : sum),
+      (sum, profile) =>
+        profile.selected && this.isProfileShown(profile) ? sum + 1 : sum,
       0
+    );
+  }
+
+  get isSearchFiltered() {
+    return this.appliedSearchTerm.trim().length >= 3;
+  }
+
+  get shownProfileCount() {
+    return this.getShownProfiles().length;
+  }
+
+  get allShownProfilesSelected() {
+    const shownProfiles = this.getShownProfiles();
+    return (
+      shownProfiles.length > 0 &&
+      shownProfiles.every((profile) => profile.selected)
     );
   }
 
@@ -96,29 +129,170 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
     private netquery: Netquery,
     private dialog: SfngDialogService,
     private actionIndicator: ActionIndicatorService,
-    private router: Router
+    private router: Router,
+    private expertiseService: ExpertiseService
   ) { }
 
-  handleProfileClick(profile: LocalAppProfile, event: MouseEvent) {
-    if (event.shiftKey) {
-      // stay on the same page as clicking the app actually triggers
-      // a navigation before this handler is executed.
-      this.router.navigate(['/app/overview']);
+  handleProfileClick(
+    profile: LocalAppProfile,
+    event: Event,
+    section: ProfileSection = 'all'
+  ) {
+    const shiftKey = 'shiftKey' in event && Boolean(event.shiftKey);
+    if (!this.selectMode && !shiftKey) {
+      this.router.navigate(['/app', profile.Source, profile.ID]);
+      return;
+    }
 
-      this.selectMode = true;
-
+    if (shiftKey) {
       event.preventDefault();
-      event.stopImmediatePropagation();
       event.stopPropagation();
     }
+    this.handleSelectionClick(profile, shiftKey, section);
+  }
 
-    if (this.selectMode) {
-      profile.selected = !profile.selected;
+  handleCheckboxClick(
+    profile: LocalAppProfile,
+    event: MouseEvent,
+    section: ProfileSection = 'all'
+  ) {
+    event.stopPropagation();
+    this.handleSelectionClick(profile, event.shiftKey, section);
+
+    // A native click toggles the checkbox before the handler runs. A range
+    // uses the anchor's state, which may differ from that native toggle.
+    const checkbox = event.currentTarget as HTMLInputElement | null;
+    if (checkbox) {
+      checkbox.checked = profile.selected;
+    }
+  }
+
+  private handleSelectionClick(
+    profile: LocalAppProfile,
+    extendSelection: boolean,
+    section: ProfileSection
+  ) {
+    if (!this.isProfileShown(profile) || (!this.selectMode && !extendSelection)) {
+      return;
     }
 
-    if (event.shiftKey && this.selectedProfileCount === 0) {
-      this.selectMode = false;
+    if (extendSelection) {
+      this.clearTextSelection();
+      if (this.selectMode && this.applyRangeSelection(profile, section)) {
+        return;
+      }
     }
+
+    profile.selected = !this.selectMode || !profile.selected;
+    this.selectMode = true;
+    this.selectionAnchor = {
+      section,
+      key: this.profileKey(profile),
+    };
+  }
+
+  private applyRangeSelection(
+    profile: LocalAppProfile,
+    section: ProfileSection
+  ): boolean {
+    const anchor = this.selectionAnchor;
+    if (!anchor || anchor.section !== section) {
+      return false;
+    }
+
+    const sectionProfiles = this.getSectionProfiles(section)
+      .filter((item) => this.isProfileShown(item));
+    const anchorIndex = sectionProfiles.findIndex(
+      (item) => this.profileKey(item) === anchor.key
+    );
+    const clickedKey = this.profileKey(profile);
+    const clickedIndex = sectionProfiles.findIndex(
+      (item) => this.profileKey(item) === clickedKey
+    );
+
+    if (anchorIndex < 0 || clickedIndex < 0) {
+      return false;
+    }
+
+    const selected = sectionProfiles[anchorIndex].selected;
+    const start = Math.min(anchorIndex, clickedIndex);
+    const end = Math.max(anchorIndex, clickedIndex);
+
+    for (let index = start; index <= end; index++) {
+      sectionProfiles[index].selected = selected;
+    }
+
+    return true;
+  }
+
+  private getSectionProfiles(section: ProfileSection): LocalAppProfile[] {
+    switch (section) {
+      case 'running':
+        return this.runningProfiles;
+      case 'recentlyEdited':
+        return this.recentlyEdited;
+      case 'all':
+        return this.profiles;
+    }
+  }
+
+  private profileKey(profile: AppProfile): string {
+    return `${profile.Source}/${profile.ID}`;
+  }
+
+  private isProfileShown(profile: LocalAppProfile): boolean {
+    return (
+      !profile.Internal ||
+      this.expertiseService.currentLevel === ExpertiseLevel.Developer
+    );
+  }
+
+  private getShownProfiles(): LocalAppProfile[] {
+    return this.profiles.filter((profile) => this.isProfileShown(profile));
+  }
+
+  private getSelectedShownProfiles(): LocalAppProfile[] {
+    return this.profiles.filter(
+      (profile) => profile.selected && this.isProfileShown(profile)
+    );
+  }
+
+  private clearTextSelection() {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.getSelection !== 'function'
+    ) {
+      return;
+    }
+
+    window.getSelection()?.removeAllRanges();
+  }
+
+  private applyPendingSearch() {
+    if (this.searchTerm === this.appliedSearchTerm) {
+      return;
+    }
+
+    this.appliedSearchTerm = this.searchTerm;
+    this.rebuildProfileLists();
+  }
+
+  selectAllShown() {
+    this.applyPendingSearch();
+
+    const shownProfiles = this.getShownProfiles();
+    if (shownProfiles.length === 0) {
+      return;
+    }
+
+    this.selectMode = true;
+    shownProfiles.forEach((profile) => (profile.selected = true));
+    this.selectionAnchor = null;
+  }
+
+  deselectAll() {
+    this.profiles.forEach((profile) => (profile.selected = false));
+    this.selectionAnchor = null;
   }
 
   importProfile() {
@@ -135,31 +309,43 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
   }
 
   stripHtmlTags(text: string): string {
-    if (!text) return '';  
+    if (!text) return '';
     // Only strip if we have proper HTML tags (opening and closing with same tag name)
     return text.replace(/<([a-zA-Z][a-zA-Z0-9]*)[^>]*>([^<]*)<\/\1>/g, '$2');
   }
 
   openMergeDialog() {
+    this.applyPendingSearch();
+    const selectedProfiles = this.getSelectedShownProfiles();
+    if (selectedProfiles.length < 2) {
+      return;
+    }
+
     this.dialog.create(MergeProfileDialogComponent, {
       autoclose: true,
       backdrop: 'light',
-      data: this.profiles.filter((p) => p.selected)
-      .map((p) => ({
+      data: selectedProfiles.map((p) => ({
         ...p,
         // Strip HTML tags from Name if it exists (e.g., highlighted search results)
         ...(p.Name ? { Name: this.stripHtmlTags(p.Name) } : {})
-      })), 
+      })),
     });
 
     this.selectMode = false;
   }
 
   deleteSelectedProfiles() {
+    this.applyPendingSearch();
+    const selectedProfiles = this.getSelectedShownProfiles();
+    if (selectedProfiles.length === 0) {
+      return;
+    }
+    const confirmedKeys = new Set(selectedProfiles.map((p) => this.profileKey(p)));
+
     this.dialog
       .confirm({
         header: 'Confirm Profile Deletion',
-        message: `Are you sure you want to delete all ${this.selectedProfileCount} selected profiles?`,
+        message: `Are you sure you want to delete all ${selectedProfiles.length} selected profiles?`,
         caption: 'Attention',
         buttons: [
           {
@@ -175,11 +361,14 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
         ],
       })
       .onAction('yes', () => {
-        forkJoin(
-          this.profiles
-            .filter((profile) => profile.selected)
-            .map((p) => this.profileService.deleteProfile(p))
-        ).subscribe({
+        this.applyPendingSearch();
+        const profiles = this.getSelectedShownProfiles()
+          .filter((p) => confirmedKeys.has(this.profileKey(p)));
+        if (profiles.length === 0) {
+          return;
+        }
+
+        forkJoin(profiles.map((p) => this.profileService.deleteProfile(p))).subscribe({
           next: () => {
             this.actionIndicator.success(
               'Selected Profiles Delete',
@@ -200,84 +389,103 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    // watch all profiles and re-emit (debounced) when the user
-    // enters or chanages the search-text.
     this.subscription = combineLatest([
       this.profileService.watchProfiles(),
       this.onSearch.pipe(debounceTime(100), startWith('')),
       this.netquery.getActiveProfileIDs().pipe(startWith([] as string[])),
     ]).subscribe(([profiles, searchTerm, activeProfiles]) => {
       this.loading = false;
+      this.latestRawProfiles = profiles;
+      this.activeProfileIDs = activeProfiles;
+      // Profile updates can arrive while the debounced term is older than
+      // a filter already applied synchronously by a selection action.
+      if (searchTerm === this.searchTerm) {
+        this.appliedSearchTerm = searchTerm;
+      }
+      this.rebuildProfileLists();
+    });
+  }
 
-      // find all profiles that match the search term. For searchTerm="" thsi
-      // will return all profiles.
-      const filtered = this.searchService.searchList(profiles, searchTerm, {
+  private rebuildProfileLists() {
+    const filtered = this.searchService.searchList(
+      this.latestRawProfiles,
+      this.appliedSearchTerm.trim(),
+      {
         ignoreLocation: true,
         ignoreFieldNorm: true,
         threshold: 0.1,
         minMatchCharLength: 3,
         keys: ['Name', 'PresentationPath'],
+      }
+    );
+
+    const oldProfiles = new Map<string, LocalAppProfile>(
+      this.profiles.map((profile) => [this.profileKey(profile), profile])
+    );
+
+    // Prepare new, empty lists for our groups
+    this.profiles = [];
+    this.runningProfiles = [];
+    this.recentlyEdited = [];
+
+    // The Recently Edited section covers the past week.
+    const recentlyUsedThreshold =
+      new Date().valueOf() / 1000 - 60 * 60 * 24 * 7;
+
+    // flatten the filtered profiles, sort them by name and group them into
+    // our "app-groups" (active, recentlyUsed, others)
+    this.total = filtered.length;
+    filtered
+      .map((item) => item.item)
+      .sort((a, b) => {
+        const aName = a.Name.toLocaleLowerCase();
+        const bName = b.Name.toLocaleLowerCase();
+
+        if (aName > bName) {
+          return 1;
+        }
+
+        if (aName < bName) {
+          return -1;
+        }
+
+        return 0;
+      })
+      .forEach((profile) => {
+        const key = this.profileKey(profile);
+        const local: LocalAppProfile = {
+          ...profile,
+          hasConfigChanges:
+            profile.LastEdited > 0 && Object.keys(profile.Config || {}).length > 0,
+          selected: oldProfiles.get(key)?.selected ?? false,
+        };
+
+        if (this.activeProfileIDs.includes(key)) {
+          this.runningProfiles.push(local);
+        } else if (profile.LastEdited >= recentlyUsedThreshold) {
+          this.recentlyEdited.push(local);
+        }
+
+        // we always add the profile to "All Apps"
+        this.profiles.push(local);
       });
 
-      // create a lookup map of all profiles we already loaded so we don't loose
-      // selection state when a profile has been updated.
-      const oldProfiles = new Map<string, LocalAppProfile>(
-        this.profiles.map((profile) => [
-          `${profile.Source}/${profile.ID}`,
-          profile,
-        ])
-      );
+    this.clearInvalidSelectionAnchor();
+    this.changeDetector.markForCheck();
+  }
 
-      // Prepare new, empty lists for our groups
-      this.profiles = [];
-      this.runningProfiles = [];
-      this.recentlyEdited = [];
+  private clearInvalidSelectionAnchor() {
+    const anchor = this.selectionAnchor;
+    if (!anchor) {
+      return;
+    }
 
-      // calcualte the threshold for "recently-used" (1 week).
-      const recentlyUsedThreshold =
-        new Date().valueOf() / 1000 - 60 * 60 * 24 * 7;
+    const anchorProfile = this.getSectionProfiles(anchor.section)
+      .find((profile) => this.profileKey(profile) === anchor.key);
 
-      // flatten the filtered profiles, sort them by name and group them into
-      // our "app-groups" (active, recentlyUsed, others)
-      this.total = filtered.length;
-      filtered
-        .map((item) => item.item)
-        .sort((a, b) => {
-          const aName = a.Name.toLocaleLowerCase();
-          const bName = b.Name.toLocaleLowerCase();
-
-          if (aName > bName) {
-            return 1;
-          }
-
-          if (aName < bName) {
-            return -1;
-          }
-
-          return 0;
-        })
-        .forEach((profile) => {
-          const local: LocalAppProfile = {
-            ...profile,
-            hasConfigChanges:
-              profile.LastEdited > 0 && Object.keys(profile.Config || {}).length > 0,
-            selected:
-              oldProfiles.get(`${profile.Source}/${profile.ID}`)?.selected ||
-              false,
-          };
-
-          if (activeProfiles.includes(profile.Source + '/' + profile.ID)) {
-            this.runningProfiles.push(local);
-          } else if (profile.LastEdited >= recentlyUsedThreshold) {
-            this.recentlyEdited.push(local);
-          }
-
-          // we always add the profile to "All Apps"
-          this.profiles.push(local);
-        });
-
-      this.changeDetector.markForCheck();
-    });
+    if (!anchorProfile || !this.isProfileShown(anchorProfile)) {
+      this.selectionAnchor = null;
+    }
   }
 
   /**
@@ -289,6 +497,7 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
    */
   searchApps(term: string) {
     this.searchTerm = term;
+    this.selectionAnchor = null;
     this.onSearch.next(term);
   }
 

@@ -25,6 +25,15 @@
   </app-menu>
 
   <div class="flex flex-row gap-2 items-center">
+    <button
+      *ngIf="!selectMode && isSearchFiltered && shownProfileCount > 0"
+      type="button"
+      class="px-2 py-1 text-xs font-light hover:underline"
+      (click)="selectAllShown()"
+    >
+      Select all {{ shownProfileCount }} matching
+    </button>
+
     <app-menu-trigger
       *ngIf="!selectMode"
       [menu]="profileMenu"
@@ -52,6 +61,15 @@
 
     <ng-container *ngIf="selectMode">
       <app-menu #selectionMenu>
+        <app-menu-item
+          *ngIf="shownProfileCount > 0 && !allShownProfilesSelected"
+          (click)="selectAllShown()"
+        >
+          {{ isSearchFiltered ? 'Select all matching' : 'Select all' }} ({{ shownProfileCount }})
+        </app-menu-item>
+        <app-menu-item *ngIf="selectedProfileCount > 0" (click)="deselectAll()">
+          Deselect all
+        </app-menu-item>
         <app-menu-item (click)="openMergeDialog()"
           >Merge Profiles</app-menu-item
         >
@@ -61,9 +79,26 @@
         <app-menu-item (click)="selectMode = false">Cancel</app-menu-item>
       </app-menu>
 
+      <button
+        *ngIf="shownProfileCount > 0 && !allShownProfilesSelected"
+        type="button"
+        class="px-2 py-1 text-xs font-light hover:underline"
+        (click)="selectAllShown()"
+      >
+        {{ isSearchFiltered ? 'Select all matching' : 'Select all' }} ({{ shownProfileCount }})
+      </button>
+      <button
+        *ngIf="selectedProfileCount > 0"
+        type="button"
+        class="px-2 py-1 text-xs font-light hover:underline"
+        (click)="deselectAll()"
+      >
+        Deselect all
+      </button>
+
       <app-menu-trigger [menu]="selectionMenu" useContent="true">
         <div class="flex flex-row gap-2 items-center text-xs font-light">
-          {{ selectedProfileCount}} selected
+          {{ selectedProfileCount }} selected
 
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -91,7 +126,7 @@
       <h4>Active</h4>
     </div>
     <ng-container
-      *ngTemplateOutlet="profileList; context: {$implicit: runningProfiles}"
+      *ngTemplateOutlet="profileList; context: {$implicit: runningProfiles, section: 'running'}"
     ></ng-container>
   </ng-container>
 
@@ -100,7 +135,7 @@
       <h4>Recently Edited</h4>
     </div>
     <ng-container
-      *ngTemplateOutlet="profileList; context: {$implicit: recentlyEdited}"
+      *ngTemplateOutlet="profileList; context: {$implicit: recentlyEdited, section: 'recentlyEdited'}"
     ></ng-container>
   </ng-container>
 
@@ -109,19 +144,21 @@
       <h4>All</h4>
     </div>
     <ng-container
-      *ngTemplateOutlet="profileList; context: {$implicit: profiles}"
+      *ngTemplateOutlet="profileList; context: {$implicit: profiles, section: 'all'}"
     ></ng-container>
   </ng-container>
 
-  <ng-template #profileList let-list>
+  <ng-template #profileList let-list let-section="section">
     <ng-container *ngFor="let profile of list; trackBy: trackProfile">
       <div
         *appExpertiseLevel="profile.Internal ? 'developer' : 'user'"
         class="relative card-header"
         [ngClass]="{'ring-1 ring-inset ring-yellow-300': profile.selected}"
         [sfng-tooltip]="profile | appFingerprint"
-        (click)="handleProfileClick(profile, $event)"
-        [routerLink]="selectMode ? null : ['/app', profile.Source,  profile.ID]"
+        [attr.role]="selectMode ? null : 'link'"
+        [attr.tabindex]="selectMode ? null : 0"
+        (click)="handleProfileClick(profile, $event, section)"
+        (keydown.enter)="!selectMode && handleProfileClick(profile, $event, section)"
       >
         <app-icon [profile]="profile"></app-icon>
 
@@ -137,8 +174,9 @@
         <input
           type="checkbox"
           *ngIf="selectMode"
-          [(ngModel)]="profile.selected"
-          (click)="$event.stopPropagation()"
+          [checked]="profile.selected"
+          [attr.aria-label]="'Select ' + (stripHtmlTags(profile.Name) || 'profile')"
+          (click)="handleCheckboxClick(profile, $event, section)"
         />
 
         <span
