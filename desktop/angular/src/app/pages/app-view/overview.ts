@@ -157,13 +157,13 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
     section: ProfileSection = 'all'
   ) {
     event.stopPropagation();
-    this.handleSelectionClick(profile, event.shiftKey, section);
+    const selected = this.handleSelectionClick(profile, event.shiftKey, section);
 
     // A native click toggles the checkbox before the handler runs. A range
     // uses the anchor's state, which may differ from that native toggle.
     const checkbox = event.currentTarget as HTMLInputElement | null;
     if (checkbox) {
-      checkbox.checked = profile.selected;
+      checkbox.checked = selected;
     }
   }
 
@@ -171,24 +171,30 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
     profile: LocalAppProfile,
     extendSelection: boolean,
     section: ProfileSection
-  ) {
-    if (!this.isProfileShown(profile) || (!this.selectMode && !extendSelection)) {
-      return;
+  ): boolean {
+    if (!this.selectMode && !extendSelection) {
+      return false;
+    }
+
+    this.applyPendingSearch();
+    const key = this.profileKey(profile);
+    const resolved = this.getSectionProfiles(section)
+      .find((item) => this.profileKey(item) === key);
+    if (!resolved || !this.isProfileShown(resolved)) {
+      return false;
     }
 
     if (extendSelection) {
       this.clearTextSelection();
-      if (this.selectMode && this.applyRangeSelection(profile, section)) {
-        return;
+      if (this.selectMode && this.applyRangeSelection(resolved, section)) {
+        return resolved.selected;
       }
     }
 
-    profile.selected = !this.selectMode || !profile.selected;
+    resolved.selected = !this.selectMode || !resolved.selected;
     this.selectMode = true;
-    this.selectionAnchor = {
-      section,
-      key: this.profileKey(profile),
-    };
+    this.selectionAnchor = { section, key };
+    return resolved.selected;
   }
 
   private applyRangeSelection(

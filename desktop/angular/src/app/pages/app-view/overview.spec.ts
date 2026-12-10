@@ -259,6 +259,67 @@ describe('AppOverviewComponent selection', () => {
     expect(selectedIDs()).toEqual(['aurora', 'delta']);
   });
 
+  for (const { selectMode, shiftKey, gesture } of [
+    { selectMode: true, shiftKey: false, gesture: 'click in selection mode' },
+    { selectMode: false, shiftKey: true, gesture: 'Shift+Click' },
+  ]) {
+    it(`ignores a card ${gesture} when a pending search filters out the profile`, () => {
+      component.selectMode = selectMode;
+      const terminal = component.profiles[6];
+      component.searchApps('Browser');
+
+      component.handleProfileClick(terminal, clickEvent(shiftKey), 'all');
+
+      expect(component.appliedSearchTerm).toBe('Browser');
+      expect(terminal.selected).toBeFalse();
+      expect(component.selectMode).toBe(selectMode);
+      expect(component.selectionAnchor).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  }
+
+  it('clears the checkbox when a pending search filters out the clicked profile', () => {
+    component.selectMode = true;
+    const terminal = component.profiles[6];
+    const checkbox = { checked: true };
+    component.searchApps('Browser');
+
+    component.handleCheckboxClick(terminal, clickEvent(false, checkbox), 'all');
+
+    expect(component.appliedSearchTerm).toBe('Browser');
+    expect(checkbox.checked).toBeFalse();
+    expect(terminal.selected).toBeFalse();
+    expect(component.selectionAnchor).toBeNull();
+  });
+
+  it('selects the rebuilt matching profile on a card click during the debounce', () => {
+    const aurora = component.runningProfiles[0];
+    component.searchApps('Browser');
+
+    component.handleProfileClick(aurora, clickEvent(true), 'running');
+
+    expect(component.appliedSearchTerm).toBe('Browser');
+    expect(aurora.selected).toBeFalse();
+    expect(component.runningProfiles[0]).not.toBe(aurora);
+    expect(selectedIDs()).toEqual(['aurora']);
+    expect(component.selectionAnchor).toEqual({ section: 'running', key: 'local/aurora' });
+  });
+
+  it('synchronizes a clicked checkbox with the rebuilt matching profile during the debounce', () => {
+    component.selectMode = true;
+    const aurora = component.runningProfiles[0];
+    const checkbox = { checked: true };
+    component.searchApps('Browser');
+
+    component.handleCheckboxClick(aurora, clickEvent(false, checkbox), 'running');
+
+    expect(component.appliedSearchTerm).toBe('Browser');
+    expect(aurora.selected).toBeFalse();
+    expect(component.runningProfiles[0]).not.toBe(aurora);
+    expect(selectedIDs()).toEqual(['aurora']);
+    expect(checkbox.checked).toBeTrue();
+  });
+
   it('includes matching Internal profiles at Developer level', () => {
     expertise.currentLevel = ExpertiseLevel.Developer;
     component.searchApps('Browser');
