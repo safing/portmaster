@@ -4,24 +4,30 @@ package firewall
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
+	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/miekg/dns"
 
 	"github.com/safing/portmaster/base/api"
 	"github.com/safing/portmaster/base/config"
+	"github.com/safing/portmaster/base/database"
 	"github.com/safing/portmaster/base/database/dbmodule"
 	"github.com/safing/portmaster/base/metrics"
 	"github.com/safing/portmaster/base/notifications"
 	"github.com/safing/portmaster/service/compat"
 	"github.com/safing/portmaster/service/core/base"
 	"github.com/safing/portmaster/service/firewall/interception/dnsmonitor"
+	"github.com/safing/portmaster/service/intel"
 	"github.com/safing/portmaster/service/intel/filterlists"
 	"github.com/safing/portmaster/service/mgr"
 	"github.com/safing/portmaster/service/netenv"
@@ -789,5 +795,168 @@ func TestInspectDNSPacketRespectsChangedVerdict(t *testing.T) { //nolint:paralle
 	}
 	if pkt.permanentBlocks != 1 && pkt.blocks != 1 {
 		t.Fatalf("expected Block verdict for blocked connection, got blocks=%d permanentBlocks=%d", pkt.blocks, pkt.permanentBlocks)
+	}
+}
+
+func passiveDNSAnswerRecords(domain, cnameTarget string, answerIP net.IP) []dns.RR {
+	fqdn := dns.Fqdn(domain)
+	target := dns.Fqdn(cnameTarget)
+	return []dns.RR{
+		&dns.CNAME{
+			Hdr: dns.RR_Header{
+				Name:   fqdn,
+				Rrtype: dns.TypeCNAME,
+				Class:  dns.ClassINET,
+				Ttl:    60,
+			},
+			Target: target,
+		},
+		&dns.A{
+			Hdr: dns.RR_Header{
+				Name:   target,
+				Rrtype: dns.TypeA,
+				Class:  dns.ClassINET,
+				Ttl:    60,
+			},
+			A: answerIP,
+		},
+	}
+}
+
+// These fixtures assign private fields on fresh objects to reproduce states
+// that the public connection and profile constructors cannot create.
+func setConnectionProcessForTest(conn *network.Connection, proc *process.Process) {
+	field := reflect.ValueOf(conn).Elem().FieldByName("process")
+	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(reflect.ValueOf(proc))
+}
+
+func setProcessProfileForTest(proc *process.Process, layeredProfile *profile.LayeredProfile) {
+	field := reflect.ValueOf(proc).Elem().FieldByName("profile")
+	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(reflect.ValueOf(layeredProfile))
+}
+
+func assertPassiveDNSCache(t *testing.T, profileID string, ip net.IP, domain, cname string) {
+	t.Helper()
+	if profileID == "" {
+		info, err := resolver.GetIPInfo(resolver.IPInfoProfileScopeGlobal, ip.String())
+		if !errors.Is(err, database.ErrNotFound) {
+			t.Fatalf("expected no cache entry for %s, got %+v, err=%v", ip, info, err)
+		}
+		return
+	}
+
+	info, err := resolver.GetIPInfo(profileID, ip.String())
+	if err != nil {
+		t.Fatalf("expected cache entry for %s in profile %q: %v", ip, profileID, err)
+	}
+	resolved := info.MostRecentDomain()
+	if resolved == nil || resolved.Domain != domain || !slices.Equal(resolved.CNAMEs, []string{cname}) {
+		t.Fatalf("expected cached domain %q with CNAME %q, got %+v", domain, cname, resolved)
+	}
+}
+
+func TestPassiveDNSProfileAttribution(t *testing.T) { //nolint:paralleltest // Uses shared test process and database state.
+	const domain = "passive-dns-profile.example.org."
+	const cname = "passive-dns-profile.cdn.example.org."
+	const qtype = dns.Type(dns.TypeA)
+	query := &resolver.Query{FQDN: domain, QType: qtype}
+
+	t.Run("nil connection", func(t *testing.T) {
+		ip := net.IPv4(192, 168, 45, 10)
+		cache := &resolver.RRCache{Domain: domain, Question: qtype, Answer: passiveDNSAnswerRecords(domain, cname, ip)}
+		UpdateIPsAndCNAMEs(query, cache, nil)
+		assertPassiveDNSCache(t, "", ip, domain, cname)
+	})
+
+	procWithoutLocalProfile := &process.Process{Pid: 43102}
+	setProcessProfileForTest(procWithoutLocalProfile, &profile.LayeredProfile{})
+	for i, tc := range []struct {
+		name         string
+		proc         *process.Process
+		validProfile bool
+	}{
+		{name: "nil process"},
+		{name: "nil profile", proc: &process.Process{Pid: 43101}},
+		{name: "nil local profile", proc: procWithoutLocalProfile},
+		{name: "valid profile", validProfile: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proc := tc.proc
+			var profileID string
+			if tc.validProfile {
+				pid := spawnHelperProcess(t)
+				var err error
+				proc, err = process.GetOrFindProcess(context.Background(), pid)
+				if err != nil {
+					t.Fatalf("GetOrFindProcess failed: %v", err)
+				}
+				updateProfileConfig(t, proc, nil)
+				localProfile := proc.Profile().LocalProfile()
+				if localProfile == nil || localProfile.ID == "" {
+					t.Fatal("expected test process to have a local profile with an ID")
+				}
+				profileID = localProfile.ID
+			}
+
+			serverIP := net.IPv4(192, 168, 44, 1)
+			conn := &network.Connection{
+				Type:    network.IPConnection,
+				Verdict: network.VerdictAccept,
+				Entity:  (&intel.Entity{IP: serverIP}).Init(53),
+			}
+			if proc != nil {
+				conn.PID = proc.Pid
+				setConnectionProcessForTest(conn, proc)
+			}
+
+			t.Run("update cache", func(t *testing.T) {
+				ip := net.IPv4(192, 168, 45, byte(11+i))
+				cache := &resolver.RRCache{Domain: domain, Question: qtype, Answer: passiveDNSAnswerRecords(domain, cname, ip)}
+				dnsConn := &network.Connection{
+					Type:   network.DNSRequest,
+					Entity: &intel.Entity{CNAME: []string{"previous.example.org."}},
+				}
+				if proc != nil {
+					setConnectionProcessForTest(dnsConn, proc)
+				}
+				wantCNAMEs := []string{"previous.example.org."}
+				if tc.validProfile {
+					wantCNAMEs = []string{cname}
+				}
+
+				UpdateIPsAndCNAMEs(query, cache, dnsConn)
+
+				if !slices.Equal(dnsConn.Entity.CNAME, wantCNAMEs) {
+					t.Errorf("connection CNAMEs = %v, want %v", dnsConn.Entity.CNAME, wantCNAMEs)
+				}
+				assertPassiveDNSCache(t, profileID, ip, domain, cname)
+			})
+
+			t.Run("inspect response", func(t *testing.T) {
+				ip := net.IPv4(192, 168, 45, byte(20+i))
+				msg := new(dns.Msg)
+				msg.SetQuestion(domain, dns.TypeA)
+				msg.Response = true
+				msg.Answer = passiveDNSAnswerRecords(domain, cname, ip)
+				payload, err := msg.Pack()
+				if err != nil {
+					t.Fatalf("failed to pack DNS response: %v", err)
+				}
+				pkt := newFakeDNSPacket(serverIP, 53, net.IPv4(192, 168, 44, 26), 54400, conn.PID, true, payload)
+				conn.Lock()
+				inspectDNSPacket(conn, pkt)
+				conn.Unlock()
+
+				if pkt.accepts != 1 || pkt.acceptFinals != 0 || pkt.permanentAccepts != 0 || pkt.permanentAcceptFinals != 0 {
+					t.Errorf("expected one ordinary acceptance, got accepts=%d acceptFinals=%d permanentAccepts=%d permanentAcceptFinals=%d",
+						pkt.accepts, pkt.acceptFinals, pkt.permanentAccepts, pkt.permanentAcceptFinals)
+				}
+				if pkt.blocks != 0 || pkt.permanentBlocks != 0 || pkt.drops != 0 || pkt.permanentDrops != 0 {
+					t.Errorf("unexpected block or drop, got blocks=%d permanentBlocks=%d drops=%d permanentDrops=%d",
+						pkt.blocks, pkt.permanentBlocks, pkt.drops, pkt.permanentDrops)
+				}
+				assertPassiveDNSCache(t, profileID, ip, domain, cname)
+			})
+		})
 	}
 }

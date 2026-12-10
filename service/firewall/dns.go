@@ -229,13 +229,18 @@ func mayBlockCNAMEs(ctx context.Context, conn *network.Connection, p *profile.La
 // updates the CNAMEs in the Connection's Entity.
 func UpdateIPsAndCNAMEs(q *resolver.Query, rrCache *resolver.RRCache, conn *network.Connection) {
 	// Sanity check input, as this is called from defer.
-	if q == nil || rrCache == nil {
+	if q == nil || rrCache == nil || conn == nil {
 		return
 	}
 
 	// Get profileID for scoping IPInfo.
-	var profileID string
+	// Profile and LocalProfile both handle nil receivers.
 	localProfile := conn.Process().Profile().LocalProfile()
+	if localProfile == nil {
+		return
+	}
+
+	var profileID string
 	switch localProfile.ID {
 	case profile.UnidentifiedProfileID,
 		profile.SystemResolverProfileID:
