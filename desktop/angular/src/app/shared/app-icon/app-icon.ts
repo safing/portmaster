@@ -1,3 +1,4 @@
+import { BooleanInput, coerceBooleanProperty } from '@angular/cdk/coercion';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -115,6 +116,24 @@ export class AppIconComponent implements OnInit, OnDestroy {
     return this._profile;
   }
   private _profile: IDandName | null = null;
+
+  /** Whether the parent supplies full profile updates from a live stream. */
+  @Input()
+  set liveProfile(value: BooleanInput) {
+    const liveProfile = coerceBooleanProperty(value);
+    if (liveProfile === this._liveProfile) {
+      return;
+    }
+
+    this._liveProfile = liveProfile;
+    if (this.initDone) {
+      this.updateView();
+    }
+  }
+  get liveProfile(): boolean {
+    return this._liveProfile;
+  }
+  private _liveProfile = false;
 
   /** isIgnoredProfile is set to true if the profile is part of profilesToIgnore */
   isIgnoredProfile = false;
@@ -311,14 +330,13 @@ export class AppIconComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Resolves the application icon either directly from a full AppProfile input
-   * (avoiding N per-card database subscriptions) or via watchAppProfile when
-   * only a partial ID/string was supplied.
+   * Uses full profiles from a live parent stream to avoid per-card database
+   * subscriptions. Other inputs receive updates through watchAppProfile.
    */
   private tryGetSystemIcon(sourceAndId: [string, string], combinedID: string) {
     this.clearAsyncWork();
 
-    if (isFullAppProfile(this._profile)) {
+    if (this.liveProfile && isFullAppProfile(this._profile)) {
       this.applyFullProfile(this._profile, combinedID);
       return;
     }

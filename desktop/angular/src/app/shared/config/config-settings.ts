@@ -189,6 +189,7 @@ export class ConfigSettingsViewComponent
 
   private onSearch = new BehaviorSubject<string>('');
   private onSettingsChange = new BehaviorSubject<Setting[]>([]);
+  private readonly settingClones = new Map<string, { snapshot: string; clone: Setting }>();
 
   @ViewChildren('navLink', { read: ElementRef })
   navLinks: QueryList<ElementRef> | null = null;
@@ -279,7 +280,13 @@ export class ConfigSettingsViewComponent
   }
 
   saveSetting(event: SaveSettingEvent, s: Setting) {
-    this.save.next(event);
+    // The caller may store the emitted value in its source settings.
+    const { value } = event;
+    this.save.next(
+      value !== null && typeof value === 'object'
+        ? { ...event, value: deepClone(value) }
+        : event
+    );
     const subsys = this.subsystems.find(
       (subsys) => s.Key === subsys.ToggleOptionKey
     );
@@ -314,6 +321,8 @@ export class ConfigSettingsViewComponent
             currentReleaseLevelSetting || ('stable' as any)
           );
 
+          const sourceSettings = new Map(settings.map((setting) => [setting.Key, setting]));
+
           // Make sure we only display settings that are allowed by the releaselevel setting.
           settings = settings.filter(
             (setting) => setting.ReleaseLevel <= currentReleaseLevel
@@ -331,8 +340,27 @@ export class ConfigSettingsViewComponent
             ],
           });
 
+          const visibleKeys = new Set(filtered.map(({ item }) => item.Key));
+          for (const key of this.settingClones.keys()) {
+            if (!visibleKeys.has(key)) {
+              this.settingClones.delete(key);
+            }
+          }
+
           // Setting editors mutate their input when unlocking defaults.
-          settings = filtered.map((res) => deepClone(res.item));
+          settings = filtered.map((res) => {
+            const source = res.item;
+            const snapshot = JSON.stringify(source);
+            const cached = this.settingClones.get(source.Key);
+
+            if (cached && cached.snapshot === snapshot) {
+              return cached.clone;
+            }
+
+            const clone = deepClone(source);
+            this.settingClones.set(source.Key, { snapshot, clone });
+            return clone;
+          });
 
           // use order-annotations to sort the settings. This affects the order of
           // the categories as well as the settings inside the categories.
@@ -413,7 +441,7 @@ export class ConfigSettingsViewComponent
               let hasUserDefinedValues = false;
               categories.forEach((c) => {
                 c.hasUserDefinedValues = c.settings.some(
-                  (s) => s.Value !== undefined
+                  (s) => sourceSettings.get(s.Key)?.Value !== undefined
                 );
                 hasUserDefinedValues =
                   c.hasUserDefinedValues || hasUserDefinedValues;
@@ -423,9 +451,10 @@ export class ConfigSettingsViewComponent
 
               let toggleOption: Setting | undefined = undefined;
               for (let c of categories) {
-                toggleOption = c.settings.find(
+                const editableToggle = c.settings.find(
                   (s) => s.Key === subsys.ToggleOptionKey
                 );
+                toggleOption = editableToggle && sourceSettings.get(editableToggle.Key);
                 if (!!toggleOption) {
                   // Determine the effective enabled state: per-app value takes
                   // priority, then the globally-configured value (GlobalDefault),
@@ -493,8 +522,6 @@ export class ConfigSettingsViewComponent
   }
 
   ngAfterViewInit() {
-    this.subscription = new Subscription();
-
     // Whenever our scroll-container is scrolled we might
     // need to update which setting is currently highlighted
     // in the settings-navigation.
@@ -519,6 +546,7 @@ export class ConfigSettingsViewComponent
   ngOnDestroy() {
     this.subscription.unsubscribe();
     this.onSearch.complete();
+    this.settingClones.clear();
   }
 
   /**

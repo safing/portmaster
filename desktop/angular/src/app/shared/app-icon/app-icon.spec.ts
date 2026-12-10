@@ -148,6 +148,7 @@ describe('AppIconComponent', () => {
 
   it('does not schedule requestAnimationFrame on init', () => {
     const { comp } = createIconComponent();
+    comp.liveProfile = true;
     comp.profile = makeProfile();
     comp.ngOnInit();
 
@@ -155,8 +156,9 @@ describe('AppIconComponent', () => {
     comp.ngOnDestroy();
   });
 
-  it('uses Icons directly from full AppProfile without calling watchAppProfile', () => {
+  it('uses Icons directly from a live full AppProfile without calling watchAppProfile', () => {
     const { comp, watchAppProfile } = createIconComponent();
+    comp.liveProfile = true;
     comp.profile = makeProfile({
       ID: 'app-direct',
       Icons: [{ Type: 'api', Source: 'ui', Value: 'abc123.png' }],
@@ -168,8 +170,47 @@ describe('AppIconComponent', () => {
     comp.ngOnDestroy();
   });
 
+  it('watches a full AppProfile snapshot by default and displays saved icon updates', () => {
+    const profiles$ = new Subject<AppProfile>();
+    const watchAppProfile = jasmine.createSpy('watchAppProfile').and.returnValue(profiles$);
+    const { comp } = createIconComponent({ watchAppProfile });
+    const snapshot = makeProfile();
+
+    comp.profile = snapshot;
+    comp.ngOnInit();
+
+    expect(watchAppProfile).toHaveBeenCalledOnceWith('local', 'app-1');
+    profiles$.next(snapshot);
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/deadbeef.png');
+
+    profiles$.next(makeProfile({
+      Icons: [{ Type: 'api', Source: 'ui', Value: 'saved.png' }],
+    }));
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/saved.png');
+    comp.ngOnDestroy();
+  });
+
+  it('switches icon sources when liveProfile changes after init', () => {
+    const { comp, watchAppProfile } = createIconComponent();
+    comp.profile = makeProfile({
+      Icons: [{ Type: 'api', Source: 'ui', Value: 'direct.png' }],
+    });
+    comp.ngOnInit();
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/deadbeef.png');
+
+    comp.liveProfile = '';
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/direct.png');
+
+    comp.liveProfile = 'false';
+    expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/deadbeef.png');
+    comp.liveProfile = false;
+    expect(watchAppProfile).toHaveBeenCalledTimes(2);
+    comp.ngOnDestroy();
+  });
+
   it('updates icon when the same profile ID receives updated Icons', () => {
     const { comp } = createIconComponent();
+    comp.liveProfile = true;
     comp.profile = makeProfile({ ID: 'same-id', Icons: [] });
     comp.ngOnInit();
     expect(comp.src).toBe('');
@@ -191,6 +232,7 @@ describe('AppIconComponent', () => {
     const watchSpy = jasmine.createSpy('watchAppProfile').and.returnValue(of(remoteProfile));
     const { comp } = createIconComponent({ watchAppProfile: watchSpy });
 
+    comp.liveProfile = true;
     comp.profile = 'local/remote-1';
     comp.ngOnInit();
 
@@ -220,6 +262,7 @@ describe('AppIconComponent', () => {
       } as any,
     });
 
+    comp.liveProfile = true;
     comp.profile = makeProfile({
       ID: 'lazy-app',
       Name: '<em class="search-result">Firefox</em>',

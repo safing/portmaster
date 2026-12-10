@@ -129,7 +129,7 @@
         (click)="handleProfileClick(profile, $event)"
         [routerLink]="selectMode ? null : ['/app', profile.Source,  profile.ID]"
       >
-        <app-icon [profile]="profile"></app-icon>
+        <app-icon [profile]="profile" [liveProfile]="true"></app-icon>
 
         <span class="card-title">
           <span *ngIf="!hasSearchHighlight">{{ profile.Name }}</span>
