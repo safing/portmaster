@@ -10,7 +10,9 @@ import { AppProfile, AppProfileService, PortapiService } from '@safing/portmaste
 import { Subject, map, of, throwError } from 'rxjs';
 import { INTEGRATION_SERVICE, IntegrationService } from 'src/app/integration';
 import { AppIconComponent } from './app-icon';
-import { AppIconResolver, DefaultIconResolver, ResolvedProfileIcon } from './app-icon-resolver';
+import { AppIconResolver, DefaultIconResolver, FailedProfileIcon, ResolvedProfileIcon } from './app-icon-resolver';
+
+const failureTtlMs = 5 * 60 * 1000;
 
 function makeProfile(overrides: Partial<AppProfile> = {}): AppProfile {
   return {
@@ -104,9 +106,14 @@ describe('AppIconComponent', () => {
       opts?.portapiGet ?? jasmine.createSpy('get').and.returnValue(of({ iconData: '' }));
     const resolver = {
       resolveIcon: jasmine.createSpy('resolveIcon'),
-      iconResolved$: new Subject<{ key: string; filename: string }>(),
+      iconResolved$: new Subject<ResolvedProfileIcon>(),
+      iconFailed$: new Subject<FailedProfileIcon>(),
       observeVisibility: jasmine.createSpy('observeVisibility').and.returnValue(() => {
         // noop
+      }),
+      scheduleRetry: jasmine.createSpy('scheduleRetry').and.callFake((delayMs: number, onRetry: () => void) => {
+        const timer = setTimeout(onRetry, delayMs);
+        return () => clearTimeout(timer);
       }),
       ...opts?.resolver,
     };
@@ -330,6 +337,129 @@ describe('AppIconComponent', () => {
     comp.ngOnDestroy();
     expect(unobserve).toHaveBeenCalledTimes(1);
   });
+
+  describe('automatic retries', () => {
+    const failure = { key: 'local/app-1', retryAfterMs: failureTtlMs };
+    let iconFailed$: Subject<FailedProfileIcon>;
+    let iconResolved$: Subject<ResolvedProfileIcon>;
+    let observeVisibility: jasmine.Spy;
+    let visible: boolean;
+    let pendingVisibility: (() => void) | undefined;
+
+    beforeEach(() => {
+      jasmine.clock().install();
+      iconFailed$ = new Subject<FailedProfileIcon>();
+      iconResolved$ = new Subject<ResolvedProfileIcon>();
+      visible = true;
+      pendingVisibility = undefined;
+      observeVisibility = jasmine.createSpy('observeVisibility').and.callFake(
+        (_element: Element, onVisible: () => void) => {
+          if (visible) {
+            onVisible();
+          } else {
+            pendingVisibility = () => {
+              pendingVisibility = undefined;
+              onVisible();
+            };
+          }
+          return () => {
+            pendingVisibility = undefined;
+          };
+        }
+      );
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    function createRetryComponent(watchAppProfile?: jasmine.Spy) {
+      return createIconComponent({
+        watchAppProfile,
+        resolver: { iconFailed$, iconResolved$, observeVisibility },
+      });
+    }
+
+    it('retries a visible live profile at failure expiry with the same profile signature', () => {
+      const { comp, resolver } = createRetryComponent();
+      const profile = makeProfile({ Icons: [] });
+      comp.liveProfile = true;
+      comp.profile = profile;
+      comp.ngOnInit();
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(1);
+
+      iconFailed$.next({ ...failure, key: 'local/other' });
+      expect(resolver.scheduleRetry).not.toHaveBeenCalled();
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs - 1);
+      comp.profile = { ...profile };
+      expect(observeVisibility).toHaveBeenCalledTimes(1);
+
+      iconFailed$.next({ ...failure, retryAfterMs: 1 });
+      jasmine.clock().tick(1);
+      expect(observeVisibility).toHaveBeenCalledTimes(2);
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(2);
+
+      iconFailed$.next(failure);
+      iconResolved$.next({ key: failure.key, filename: 'resolved.png' });
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs);
+      expect(resolver.scheduleRetry).toHaveBeenCalledTimes(3);
+      expect(observeVisibility).toHaveBeenCalledTimes(2);
+      expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/resolved.png');
+      comp.ngOnDestroy();
+    });
+
+    it('re-arms a watched profile at expiry and cancels retries when the watch supplies an icon', () => {
+      const profiles$ = new Subject<AppProfile>();
+      const watchAppProfile = jasmine.createSpy('watchAppProfile').and.returnValue(profiles$);
+      const { comp, resolver } = createRetryComponent(watchAppProfile);
+      comp.profile = 'local/app-1';
+      comp.ngOnInit();
+      profiles$.next(makeProfile({ Icons: [] }));
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(1);
+
+      visible = false;
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs);
+      expect(observeVisibility).toHaveBeenCalledTimes(2);
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(1);
+
+      visible = true;
+      pendingVisibility?.();
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(2);
+
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs);
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(3);
+
+      iconFailed$.next(failure);
+      profiles$.next(makeProfile());
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs);
+      expect(resolver.scheduleRetry).toHaveBeenCalledTimes(3);
+      expect(observeVisibility).toHaveBeenCalledTimes(3);
+      expect(comp.src).toBe('http://127.0.0.1:817/api/v1/profile/icon/deadbeef.png');
+      comp.ngOnDestroy();
+    });
+
+    it('cancels a scheduled retry on destroy', () => {
+      const { comp, resolver } = createRetryComponent();
+      comp.liveProfile = true;
+      comp.profile = makeProfile({ Icons: [] });
+      comp.ngOnInit();
+
+      iconFailed$.next(failure);
+      expect(resolver.scheduleRetry).toHaveBeenCalledOnceWith(failureTtlMs, jasmine.any(Function));
+      comp.ngOnDestroy();
+      iconFailed$.next(failure);
+      jasmine.clock().tick(failureTtlMs);
+
+      expect(resolver.scheduleRetry).toHaveBeenCalledTimes(1);
+      expect(observeVisibility).toHaveBeenCalledTimes(1);
+      expect(resolver.resolveIcon).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe('DefaultIconResolver', () => {
@@ -364,8 +494,10 @@ describe('DefaultIconResolver', () => {
 
     const resolver = runInInjectionContext(injector, () => new DefaultIconResolver());
     const resolved: ResolvedProfileIcon[] = [];
+    const failed: FailedProfileIcon[] = [];
     resolver.iconResolved$.subscribe((icon) => resolved.push(icon));
-    return { resolver, ...profileService, getAppIcon, runOutsideAngular, resolved };
+    resolver.iconFailed$.subscribe((failure) => failed.push(failure));
+    return { resolver, ...profileService, getAppIcon, runOutsideAngular, resolved, failed };
   }
 
   function flushResolution(): Promise<void> {
@@ -373,7 +505,7 @@ describe('DefaultIconResolver', () => {
   }
 
   it('limits concurrency to three, deduplicates requests and retries failures after five minutes', async () => {
-    const { resolver, getAppProfile, getProcessesByProfile, getAppIcon, runOutsideAngular } = setupResolver();
+    const { resolver, getAppProfile, getProcessesByProfile, getAppIcon, runOutsideAngular, failed } = setupResolver();
     const pending$ = new Subject<void>();
     getAppProfile.and.callFake((_source: string, id: string) => {
       const profile = makeProfile({ ID: id, Icons: [] });
@@ -398,16 +530,42 @@ describe('DefaultIconResolver', () => {
     await flushResolution();
     expect(getAppProfile).toHaveBeenCalledTimes(4);
     expect(getAppIcon).toHaveBeenCalledTimes(4);
+    expect(failed.filter(({ key }) => key === 'local/app-3')).toEqual([
+      { key: 'local/app-3', retryAfterMs: failureTtlMs },
+    ]);
 
-    now += 5 * 60 * 1000 - 1;
+    now += failureTtlMs - 1;
     resolver.resolveIcon({ Source: 'local', ID: 'app-3' });
     expect(getAppProfile).toHaveBeenCalledTimes(4);
+    expect(failed[failed.length - 1]).toEqual({ key: 'local/app-3', retryAfterMs: 1 });
 
     now++;
     resolver.resolveIcon({ Source: 'local', ID: 'app-3' });
     await flushResolution();
     expect(getAppProfile).toHaveBeenCalledTimes(5);
     expect(getAppIcon).toHaveBeenCalledTimes(5);
+  });
+
+  it('schedules retries outside Angular and returns a timeout cleanup', () => {
+    const { resolver, runOutsideAngular } = setupResolver();
+    const onRetry = jasmine.createSpy('onRetry');
+    const clock = jasmine.clock();
+    clock.install();
+    try {
+      const cancel = resolver.scheduleRetry(100, onRetry);
+      expect(runOutsideAngular).toHaveBeenCalledTimes(1);
+      clock.tick(99);
+      expect(onRetry).not.toHaveBeenCalled();
+      cancel();
+      clock.tick(1);
+      expect(onRetry).not.toHaveBeenCalled();
+
+      resolver.scheduleRetry(100, onRetry);
+      clock.tick(100);
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.uninstall();
+    }
   });
 
   it('uses canonical paths for queued work and saves a clone of the latest profile after upload', async () => {
@@ -511,7 +669,7 @@ describe('DefaultIconResolver', () => {
 
   for (const [stage, failedRead] of [['initial lookup', 1], ['before upload', 2], ['before save', 3]] as const) {
     it(`handles a failed profile read ${stage}`, async () => {
-      const { resolver, getAppProfile, setProfileIcon, saveProfile, resolved } = setupResolver();
+      const { resolver, getAppProfile, setProfileIcon, saveProfile, resolved, failed } = setupResolver();
       let reads = 0;
       getAppProfile.and.callFake(() => ++reads === failedRead
         ? throwError(() => new Error('profile unavailable'))
@@ -524,6 +682,7 @@ describe('DefaultIconResolver', () => {
       expect(setProfileIcon).toHaveBeenCalledTimes(failedRead === 3 ? 1 : 0);
       expect(saveProfile).not.toHaveBeenCalled();
       expect(resolved).toEqual([]);
+      expect(failed).toEqual([{ key: 'local/app-1', retryAfterMs: failureTtlMs }]);
     });
   }
 });

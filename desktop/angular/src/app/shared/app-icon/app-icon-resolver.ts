@@ -13,10 +13,17 @@ export interface ResolvedProfileIcon {
   filename: string;
 }
 
+export interface FailedProfileIcon {
+  key: string;
+  retryAfterMs: number;
+}
+
 export abstract class AppIconResolver {
   abstract readonly iconResolved$: Observable<ResolvedProfileIcon>;
+  abstract readonly iconFailed$: Observable<FailedProfileIcon>;
   abstract resolveIcon(profile: Pick<AppProfile, 'Source' | 'ID'>): void;
   abstract observeVisibility(element: Element, onVisible: () => void): () => void;
+  abstract scheduleRetry(delayMs: number, onRetry: () => void): () => void;
 }
 
 @Injectable()
@@ -39,6 +46,14 @@ export class DefaultIconResolver extends AppIconResolver {
 
   private readonly _iconResolved$ = new Subject<ResolvedProfileIcon>();
   readonly iconResolved$ = this._iconResolved$.asObservable();
+
+  private readonly _iconFailed$ = new Subject<FailedProfileIcon>();
+  readonly iconFailed$ = this._iconFailed$.asObservable();
+
+  scheduleRetry(delayMs: number, onRetry: () => void): () => void {
+    const timer = this.ngZone.runOutsideAngular(() => setTimeout(onRetry, delayMs));
+    return () => clearTimeout(timer);
+  }
 
   observeVisibility(element: Element, onVisible: () => void): () => void {
     if (
@@ -92,8 +107,12 @@ export class DefaultIconResolver extends AppIconResolver {
     }
 
     const lastFailure = this.failedAttempts.get(key);
-    if (lastFailure !== undefined && Date.now() - lastFailure < this.failureTtlMs) {
-      return;
+    if (lastFailure !== undefined) {
+      const retryAfterMs = Math.max(0, this.failureTtlMs - (Date.now() - lastFailure));
+      if (retryAfterMs > 0) {
+        this._iconFailed$.next({ key, retryAfterMs });
+        return;
+      }
     }
 
     this.queuedKeys.add(key);
@@ -115,9 +134,7 @@ export class DefaultIconResolver extends AppIconResolver {
       this.inFlight++;
 
       void this.runResolve(next.key, next.source, next.id)
-        .catch(() => {
-          this.failedAttempts.set(next.key, Date.now());
-        })
+        .catch(() => this.cacheFailure(next.key))
         .finally(() => {
           this.pendingKeys.delete(next.key);
           this.inFlight--;
@@ -174,8 +191,12 @@ export class DefaultIconResolver extends AppIconResolver {
       }
     }
 
-    // Cache failed lookup so icon-less profiles are not repeatedly re-queried.
+    this.cacheFailure(key);
+  }
+
+  private cacheFailure(key: string): void {
     this.failedAttempts.set(key, Date.now());
+    this._iconFailed$.next({ key, retryAfterMs: this.failureTtlMs });
   }
 
   private apiIconFilename(profile: AppProfile): string | undefined {

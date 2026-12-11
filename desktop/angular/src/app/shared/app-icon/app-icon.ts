@@ -20,8 +20,8 @@ import {
   PortapiService,
   Record,
 } from '@safing/portmaster-api';
-import { Subscription, of } from 'rxjs';
-import { filter, map, switchMap } from 'rxjs/operators';
+import { Observable, Subscription, of } from 'rxjs';
+import { filter, map, startWith, switchMap, take } from 'rxjs/operators';
 import { AppIconResolver } from './app-icon-resolver';
 
 // Interface that must be satisfied for the profile-input
@@ -77,7 +77,6 @@ const profilesToIgnore = ['local/_unidentified', 'local/_unsolicited'];
 })
 export class AppIconComponent implements OnInit, OnDestroy {
   private sub = Subscription.EMPTY;
-  private unobserveVisibility: (() => void) | null = null;
   private initDone = false;
   private lastSignature = '';
   private fallbackColor = 'var(--text-tertiary)';
@@ -169,8 +168,6 @@ export class AppIconComponent implements OnInit, OnDestroy {
   private clearAsyncWork() {
     this.sub.unsubscribe();
     this.sub = Subscription.EMPTY;
-    this.unobserveVisibility?.();
-    this.unobserveVisibility = null;
   }
 
   ngOnInit(): void {
@@ -306,27 +303,56 @@ export class AppIconComponent implements OnInit, OnDestroy {
       }
     }
 
-    this.applyIconValue('');
+    // Listen for locally resolved icon updates without opening a backend qsub per card.
+    this.sub = this.resolveProfileIcon(profile, combinedID).subscribe((icon) => this.applyIconValue(icon));
+  }
 
+  private resolveProfileIcon({ Source, ID }: AppProfile, combinedID: string): Observable<string> {
     if (this.isIgnoredProfile) {
-      return;
+      return of('');
     }
 
-    // Listen for locally resolved icon updates without opening a backend qsub per card.
-    this.sub = this.resolver.iconResolved$
-      .pipe(filter((ev) => ev.key === combinedID))
-      .subscribe((ev) => {
-        this.applyIconValue(`${this.httpAPI}/v1/profile/icon/${ev.filename}`);
-      });
+    return new Observable<string>((subscriber) => {
+      let cancelRetry: (() => void) | undefined;
+      let unobserve: (() => void) | undefined;
 
-    // Defer expensive icon lookup until the card is near the viewport.
-    this.unobserveVisibility = this.resolver.observeVisibility(
-      this.elementRef.nativeElement,
-      () => {
-        this.unobserveVisibility = null;
-        this.resolver.resolveIcon({ Source: profile.Source, ID: profile.ID });
-      }
-    );
+      const observe = () => {
+        unobserve?.();
+        let becameVisible = false;
+        const stop = this.resolver.observeVisibility(this.elementRef.nativeElement, () => {
+          becameVisible = true;
+          unobserve = undefined;
+          this.resolver.resolveIcon({ Source, ID });
+        });
+        // The visibility callback can run synchronously when there is no observer.
+        if (!becameVisible) {
+          unobserve = stop;
+        }
+      };
+
+      subscriber.add(() => {
+        cancelRetry?.();
+        unobserve?.();
+      });
+      subscriber.add(
+        this.resolver.iconResolved$
+          .pipe(filter((ev) => ev.key === combinedID))
+          .subscribe(({ filename }) => subscriber.next(`${this.httpAPI}/v1/profile/icon/${filename}`))
+      );
+      subscriber.add(
+        this.resolver.iconFailed$
+          .pipe(filter((ev) => ev.key === combinedID))
+          .subscribe(({ retryAfterMs }) => {
+            cancelRetry?.();
+            cancelRetry = this.resolver.scheduleRetry(retryAfterMs, () => {
+              cancelRetry = undefined;
+              observe();
+            });
+          })
+      );
+
+      observe();
+    }).pipe(take(1), startWith(''));
   }
 
   /**
@@ -345,8 +371,6 @@ export class AppIconComponent implements OnInit, OnDestroy {
       .watchAppProfile(sourceAndId[0], sourceAndId[1])
       .pipe(
         switchMap((profile: AppProfile) => {
-          this.unobserveVisibility?.();
-          this.unobserveVisibility = null;
           this.updateLetter(profile);
 
           if (profile.Icons?.length) {
@@ -370,17 +394,7 @@ export class AppIconComponent implements OnInit, OnDestroy {
             }
           }
 
-          if (!this.isIgnoredProfile) {
-            this.unobserveVisibility = this.resolver.observeVisibility(
-              this.elementRef.nativeElement,
-              () => {
-                this.unobserveVisibility = null;
-                this.resolver.resolveIcon({ Source: profile.Source, ID: profile.ID });
-              }
-            );
-          }
-
-          return of('');
+          return this.resolveProfileIcon(profile, combinedID);
         })
       )
       .subscribe({
