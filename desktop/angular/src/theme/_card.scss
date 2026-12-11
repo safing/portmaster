@@ -9,8 +9,8 @@
   margin-top             : 5px;
   padding-top            : 0.65rem;
   padding-bottom         : 0.65rem;
-  padding-left           : 0.65rem;
-  padding-right          : 0.65rem;
+  padding-inline-start           : 0.65rem;
+  padding-inline-end          : 0.65rem;
   border-top-left-radius : 4px;
   border-top-right-radius: 4px;
   background-color       : #202020e0;
@@ -20,11 +20,11 @@
   }
 
   &>*:not(:last-child) {
-    @apply mr-1;
+    @apply me-1;
   }
 
   &>app-icon:not(:last-child) {
-    @apply mr-2;
+    @apply me-2;
   }
 
   &:hover {
@@ -56,7 +56,7 @@
     font-size    : 0.7rem;
     font-weight  : 600;
     color        : #cacaca;
-    margin-left  : 3px;
+    margin-inline-start  : 3px;
 
     .card-sub-title {
       display   : block;
@@ -69,7 +69,7 @@
   }
 
   .card-actions {
-    @apply mr-2;
+    @apply me-2;
 
     span {
       display   : inline-block;

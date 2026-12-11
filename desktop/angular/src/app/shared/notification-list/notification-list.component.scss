@@ -58,7 +58,7 @@ div.placeholder {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding-left: 1rem;
+    padding-inline-start: 1rem;
     border-top-left-radius: 2px;
     border-bottom-left-radius: 2px;
     position: relative;
@@ -76,7 +76,7 @@ div.placeholder {
       color: #cacaca;
 
       .category {
-        padding-left: 8px;
+        padding-inline-start: 8px;
         font-size: 0.65rem;
         font-weight: 700;
         text-transform: capitalize;
@@ -99,7 +99,7 @@ div.placeholder {
       transition: all .05s ease-in-out;
       height: 100%;
       position: absolute;
-      left: 100%;
+      inset-inline-start: 100%;
       display: flex;
       white-space: nowrap;
       background-color: #303030;
@@ -109,8 +109,8 @@ div.placeholder {
         @apply bg-transparent;
         font-size: 0.6rem;
         background-color: #3a3a3a;
-        padding-left: 1.25rem;
-        padding-right: 1.25rem;
+        padding-inline-start: 1.25rem;
+        padding-inline-end: 1.25rem;
         text-transform: capitalize;
         border-radius: 0;
         font-weight: 500;
@@ -124,13 +124,13 @@ div.placeholder {
         }
 
         &:first-of-type {
-          margin-left: .5rem;
+          margin-inline-start: .5rem;
         }
 
         &:last-of-type {
           background: transparent;
           color: hsla(0, 0%, 100%, 0.562);
-          @apply ml-1;
+          @apply ms-1;
           transition: all cubic-bezier(0.175, 0.885, 0.32, 1.275) .2s;
 
           &:hover {
@@ -179,8 +179,8 @@ div.placeholder {
 
 app-loading {
   opacity: .5;
-  margin-left: auto;
-  margin-right: auto;
+  margin-inline-start: auto;
+  margin-inline-end: auto;
   position: relative;
   top: 5px;
 }

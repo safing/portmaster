@@ -31,7 +31,7 @@
   align-items: center;
 
   *:not(:last-child) {
-    @apply mr-1;
+    @apply me-1;
   }
 }
 
@@ -52,17 +52,17 @@
 .main {
   .content {
     flex-grow: 1;
-    @apply pl-12;
-    @apply pr-16;
-    @apply mr-4;
+    @apply ps-12;
+    @apply pe-16;
+    @apply me-4;
     overflow: auto;
   }
 
   .header {
     display: flex;
     width: 100%;
-    @apply pl-12;
-    @apply pr-5;
+    @apply ps-12;
+    @apply pe-5;
     @apply mb-2;
     align-items: center;
     height: 3rem;
@@ -103,7 +103,7 @@ fa-icon[icon="question"] {
   display: inline-block;
   font-size: 0.75rem;
   color: rgb(250 250 250 / 55%);
-  margin-left: 3px;
+  margin-inline-start: 3px;
 
   &:hover {
     opacity: unset;

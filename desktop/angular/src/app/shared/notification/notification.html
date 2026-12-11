@@ -1,9 +1,8 @@
 <div class="flex flex-col items-start">
-  <caption *ngIf="!notification.isBroadcast">Notification</caption>
+  <caption *ngIf="!notification.isBroadcast">{{ 'Notification' | pmTranslate }}</caption>
 
   <caption *ngIf="notification.isBroadcast" sfngTipUpAnchor class="flex flex-row gap-2 items-center">
-    Broadcast Notification
-    <sfng-tipup key="broadcast-info"></sfng-tipup>
+     {{ 'Broadcast Notification' | pmTranslate }} <sfng-tipup key="broadcast-info"></sfng-tipup>
   </caption>
 
   <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 close-icon" viewBox="0 0 20 20" fill="currentColor"

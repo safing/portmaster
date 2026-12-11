@@ -1,8 +1,8 @@
 .header-title {
   display: flex;
   width: 100%;
-  padding-left: 3rem;
-  padding-right: 1.25rem;
+  padding-inline-start: 3rem;
+  padding-inline-end: 1.25rem;
   margin-bottom: 0.5rem;
   align-items: center;
   height: 3rem;
@@ -13,14 +13,14 @@
   }
 
   fa-icon[icon*="question-circle"]{
-    margin-left: 0.35rem;
+    margin-inline-start: 0.35rem;
   }
 }
 
 .card-title.meta {
   div {
     display: inline-block;
-    @apply mr-2;
+    @apply me-2;
   }
 }
 
@@ -34,7 +34,7 @@
 
   span:first-of-type {
     @apply text-secondary;
-    @apply mr-1;
+    @apply me-1;
   }
 }
 
@@ -49,8 +49,8 @@
 }
 
 sfng-accordion-group {
-  @apply pl-12;
-  @apply pr-4; // align with the scroll bar on the right side
+  @apply ps-12;
+  @apply pe-4; // align with the scroll bar on the right side
   @apply my-4;
 }
 
@@ -74,7 +74,7 @@ div.tableFixHead {
   align-items: center;
 
   * {
-    @apply ml-2;
+    @apply ms-2;
   }
 
   app-menu-trigger {

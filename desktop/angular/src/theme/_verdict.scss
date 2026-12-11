@@ -15,7 +15,7 @@ span.verdict {
     height          : 8px;
     width           : 8px;
     top             : 0px;
-    left            : 0px;
+    inset-inline-start            : 0px;
     border-radius   : 50%;
     background-color: var(--bg-color);
     border          : 1px solid var(--bg-color);

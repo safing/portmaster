@@ -1,4 +1,6 @@
 import { Injectable } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
+import { AR_TRANSLATIONS } from '../../i18n/ar';
 
 export type UiLanguage = 'en' | 'ar';
 
@@ -11,6 +13,8 @@ export type UiLanguage = 'en' | 'ar';
 export class LanguageService {
   private readonly storageKey = 'portmaster.ui-language';
   private current: UiLanguage = this.readSavedLanguage();
+  private readonly languageSubject = new BehaviorSubject<UiLanguage>(this.current);
+  readonly language$ = this.languageSubject.asObservable();
 
   constructor() {
     this.applyDocumentLanguage();
@@ -24,11 +28,22 @@ export class LanguageService {
     return this.current === 'ar';
   }
 
+  translate(source: string | null | undefined): string {
+    if (!source || !this.isArabic) {
+      return source ?? '';
+    }
+    return AR_TRANSLATIONS[source] ?? source;
+  }
+
   setLanguage(language: UiLanguage): void {
     if (language !== 'ar' && language !== 'en') {
       return;
     }
+    if (this.current === language) {
+      return;
+    }
     this.current = language;
+    this.languageSubject.next(language);
     try {
       window.localStorage.setItem(this.storageKey, language);
     } catch (error) {
@@ -36,6 +51,9 @@ export class LanguageService {
       console.warn('Could not save the UI language preference:', error);
     }
     this.applyDocumentLanguage();
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   }
 
   private readSavedLanguage(): UiLanguage {

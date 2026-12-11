@@ -14,8 +14,8 @@
     flex-grow    : 1;
     display      : inline-block;
     text-align   : right;
-    padding-right: 4px;
-    padding-left : 2px;
+    padding-inline-end: 4px;
+    padding-inline-start : 2px;
     color        : #999999ee;
     font-size    : 0.65rem;
     font-weight  : 800;
@@ -29,8 +29,8 @@
     background-color: #686868;
     border-radius   : 1rem;
     overflow        : hidden;
-    margin-left     : 0.2rem;
-    margin-right    : 0.6rem;
+    margin-inline-start     : 0.2rem;
+    margin-inline-end    : 0.6rem;
 
     .percentage {
       display         : block;

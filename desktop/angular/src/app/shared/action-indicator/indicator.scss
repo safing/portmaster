@@ -7,14 +7,14 @@
   width: 20rem;
   display: flex;
   cursor: pointer;
-  border-left: 2px solid transparent;
+  border-inset-inline-start: 2px solid transparent;
 
 
   .icon {
     display: flex;
     align-items: flex-start;
     flex-shrink: 1;
-    margin-right: 1rem;
+    margin-inline-end: 1rem;
     padding-top: 2px;
   }
 
@@ -58,7 +58,7 @@
     .close-icon {
       position: absolute;
       top: 1rem;
-      right: 1rem;
+      inset-inline-end: 1rem;
       opacity: .7;
       cursor: pointer;
 

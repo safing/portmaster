@@ -1,14 +1,14 @@
 <h1 class="flex flex-row items-center gap-2">
-  Process Details
+   {{ 'Process Details' | pmTranslate }}
 </h1>
 
 <sfng-tab-group linkRouter="false" class="flex-grow">
-  <sfng-tab title="General">
+  <sfng-tab [attr.title]="'General' | pmTranslate">
     <div *sfngTabContent>
       <table class="custom">
         <tbody>
           <tr>
-            <th>Name</th>
+            <th>{{ 'Name' | pmTranslate }}</th>
             <td>
               <div class="flex flex-row items-center gap-1">
                 <app-icon [profile]="process"></app-icon>
@@ -18,30 +18,30 @@
             <td></td>
           </tr>
           <tr>
-            <th>User</th>
+            <th>{{ 'User' | pmTranslate }}</th>
             <td>{{ process.UserName }} <span class="text-tertiary" *appExpertiseLevel="'expert'">({{ process.UserID
                 }})</span></td>
             <td></td>
           </tr>
           <tr *appExpertiseLevel="'expert'">
-            <th>Process ID</th>
+            <th>{{ 'Process ID' | pmTranslate }}</th>
             <td>{{ process.Pid }}</td>
             <td></td>
           </tr>
 
           <tr *appExpertiseLevel="'expert'">
-            <th>Process Group ID</th>
+            <th>{{ 'Process Group ID' | pmTranslate }}</th>
             <td (click)="openGroup()">{{ process.Pgid }}</td>
             <td></td>
           </tr>
 
           <tr *appExpertiseLevel="'expert'">
-            <th>Parent Process ID</th>
+            <th>{{ 'Parent Process ID' | pmTranslate }}</th>
             <td (click)="openParent()">{{ process.ParentPid }}</td>
             <td></td>
           </tr>
           <tr>
-            <th>Path</th>
+            <th>{{ 'Path' | pmTranslate }}</th>
             <td>{{ process.Path }} <span *ngIf="process.MatchingPath" class="text-tertiary">({{ process.MatchingPath
                 }})</span></td>
             <td>
@@ -56,12 +56,12 @@
             </td>
           </tr>
           <tr>
-            <th>Executable Name</th>
+            <th>{{ 'Executable Name' | pmTranslate }}</th>
             <td>{{ process.ExecName }}</td>
             <td></td>
           </tr>
           <tr>
-            <th>Command Line</th>
+            <th>{{ 'Command Line' | pmTranslate }}</th>
             <td>{{ process.CmdLine }}</td>
             <td>
               <button (click)="createProfileForCmdline()"
@@ -77,12 +77,11 @@
           <tr>
             <th>
               <div class="flex flex-row items-center gap-2">
-                Tags
-                <sfng-tipup key="process-tags"></sfng-tipup>
+                 {{ 'Tags' | pmTranslate }} <sfng-tipup key="process-tags"></sfng-tipup>
               </div>
             </th>
             <td>
-              <span *ngIf="!process.Tags?.length">This process does not have any tags.</span>
+              <span *ngIf="!process.Tags?.length">{{ 'This process does not have any tags.' | pmTranslate }}</span>
               <ul>
                 <li *ngFor="let tag of process.Tags"
                   class="flex flex-row bg-gray-100 border border-gray-500 rounded-sm text-xxs w-fit">
@@ -98,10 +97,10 @@
     </div>
   </sfng-tab>
 
-  <sfng-tab title="Environment">
+  <sfng-tab [attr.title]="'Environment' | pmTranslate">
     <div *sfngTabContent>
       <div *ngIf="!(process.Env | keyvalue)?.length" class="p-2 text-xs text-center">
-        <span class="text-secondary">This process does not have any environment variables.</span>
+        <span class="text-secondary">{{ 'This process does not have any environment variables.' | pmTranslate }}</span>
       </div>
 
       <table class="custom">
@@ -127,5 +126,5 @@
 </sfng-tab-group>
 
 <div class="flex flex-row justify-end gap-2">
-  <button (click)="close()">Close</button>
+  <button (click)="close()">{{ 'Close' | pmTranslate }}</button>
 </div>

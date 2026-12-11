@@ -71,7 +71,7 @@
       *ngIf="hasNewPrompts || globalPromptingEnabled" (click)="promptDropDown.toggle(promptOrigin)"
       [class.active]="promptDropDown.isOpen">
 
-      <span *ngIf="hasNewPrompts" class="absolute w-1.5 h-1.5 bg-yellow-300 rounded-full top-1.5 right-1.5"></span>
+      <span *ngIf="hasNewPrompts" class="absolute w-1.5 h-1.5 bg-yellow-300 rounded-full top-1.5 end-1.5"></span>
 
       <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"
         stroke-width="2">
@@ -89,7 +89,7 @@
 
 <div class="nav-list">
   <!-- Network Activity -->
-  <div sfng-tooltip="Network Activity" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
+  <div [attr.sfng-tooltip]="'Network Activity' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
     routerLink="monitor" class="link" sfngTipUpTrigger="navMonitor" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="monitor">
       <g fill="none">
@@ -113,7 +113,7 @@
   </div>
 
   <!-- SPN -->
-  <div sfng-tooltip="Safing Privacy Network" sfngTooltipDelay="1000" snfgTooltipPosition="right"
+  <div [attr.sfng-tooltip]="'Safing Privacy Network' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right"
     routerLinkActive="active" routerLink="spn" class="link" sfngTipUpTrigger="navMap" sfngTipUpPassive>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="spn" stroke="currentColor">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -126,7 +126,7 @@
   </div>
 
   <!-- Global Settings -->
-  <div sfng-tooltip="Global Settings" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
+  <div [attr.sfng-tooltip]="'Global Settings' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
     routerLink="settings" class="link" sfngTipUpTrigger="navSettings" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="settings">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -140,7 +140,7 @@
 
   <div class="w-full border-t border-gray-400"></div>
 
-  <div sfng-tooltip="Get Help" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLink="support"
+  <div [attr.sfng-tooltip]="'Get Help' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLink="support"
     routerLinkActive="active" class="link" sfngTipUpTrigger="navSupport" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="help">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -153,12 +153,12 @@
   </div>
 </div>
 <div class="nav-lower-list">
-  <div class="relative link" sfngTipUpTrigger="navTools" sfngTipUpPassive sfng-tooltip="Version and Tools"
+  <div class="relative link" sfngTipUpTrigger="navTools" sfngTipUpPassive [attr.sfng-tooltip]="'Version and Tools' | pmTranslate"
     sfngTooltipDelay="1000" snfgTooltipPosition="right" (click)="settingsMenu.dropdown.toggle(settingsMenuTrigger)"
     cdkOverlayOrigin #settingsMenuTrigger="cdkOverlayOrigin" [class.active]="settingsMenu.dropdown.isOpen">
 
     <span *ngIf="versions?.Channel !== 'stable'"
-      class="absolute w-1.5 h-1.5 bg-yellow-300 rounded-full top-1.5 right-1.5"></span>
+      class="absolute w-1.5 h-1.5 bg-yellow-300 rounded-full top-1.5 end-1.5"></span>
 
     <svg version="1.1" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="help"
       xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -177,46 +177,44 @@
   </div>
   <app-menu #settingsMenu offsetY="0" offsetX="10" overlayClass="rounded-t">
     <div class="flex flex-col gap-2 p-4 text-xxs border-b border-gray-500">
-      <label for="ui-language" class="text-secondary">لغة الواجهة / Interface language</label>
+      <label for="ui-language" class="text-secondary">{{ 'لغة الواجهة / Interface language' | pmTranslate }}</label>
       <select id="ui-language" class="form-control" [value]="languageService.language"
         (change)="setUiLanguage($any($event.target).value)">
-        <option value="en">English</option>
-        <option value="ar">العربية</option>
+        <option value="en">{{ 'English' | pmTranslate }}</option>
+        <option value="ar">{{ 'العربية' | pmTranslate }}</option>
       </select>
-      <span class="text-secondary">تغيير لغة الواجهة اختياري / UI language is optional</span>
+      <span class="text-secondary">{{ 'تغيير لغة الواجهة اختياري / UI language is optional' | pmTranslate }}</span>
     </div>
     <div class="flex flex-col p-4 text-xxs">
       <span class="text-secondary">
-        Version: <span class="text-primary">{{ versions?.Core?.Version }} </span>
+         {{ 'Version:' | pmTranslate }} <span class="text-primary">{{ versions?.Core?.Version }} </span>
       </span>
       <span class="text-secondary">
-        Release Channel:
-        <span class="uppercase text-primary"
+         {{ 'Release Channel:' | pmTranslate }} <span class="uppercase text-primary"
           [class.text-yellow-300]="versions?.Channel !== 'stable'">{{ versions?.Channel }}</span>
       </span>
     </div>
 
-    <app-menu-item (click)="downloadUpdates($event)" sfng-tooltip="Trigger a check for available Portmaster and intelligence updates">Check for Updates</app-menu-item>
-    <app-menu-item (click)="openChangeLog()" sfng-tooltip="Browse all Portmaster release notes on GitHub">View Changelog</app-menu-item>
+    <app-menu-item (click)="downloadUpdates($event)" sfng-tooltip="Trigger a check for available Portmaster and intelligence updates">{{ 'Check for Updates' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="openChangeLog()" sfng-tooltip="Browse all Portmaster release notes on GitHub">{{ 'View Changelog' | pmTranslate }}</app-menu-item>
     <hr/>
-    <app-menu-item (click)="reloadUI($event)" sfng-tooltip="Reload the Portmaster UI without restarting the service">Reload UI</app-menu-item>
+    <app-menu-item (click)="reloadUI($event)" sfng-tooltip="Reload the Portmaster UI without restarting the service">{{ 'Reload UI' | pmTranslate }}</app-menu-item>
     <app-menu-item *appExpertiseLevel="'developer'" (click)="showIntro()" sfng-tooltip="Replay the welcome introduction screens">
-      Show Intro Screen
-    </app-menu-item>
+       {{ 'Show Intro Screen' | pmTranslate }} </app-menu-item>
     <hr/>
-    <app-menu-item (click)="reinitSPN($event)" sfng-tooltip="Stop the SPN, clear all caches, and restart it; account and settings are unchanged">Re-Initialize SPN</app-menu-item>
-    <app-menu-item (click)="logoutCompletely($event)" sfng-tooltip="Sign out and purge all local SPN account data from this device">Logout Completely</app-menu-item>
+    <app-menu-item (click)="reinitSPN($event)" sfng-tooltip="Stop the SPN, clear all caches, and restart it; account and settings are unchanged">{{ 'Re-Initialize SPN' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="logoutCompletely($event)" sfng-tooltip="Sign out and purge all local SPN account data from this device">{{ 'Logout Completely' | pmTranslate }}</app-menu-item>
     <hr/>
-    <app-menu-item (click)="resetBroadcastState()" sfng-tooltip="Clear the dismissed state so all notifications appear again">Reset Notifications State</app-menu-item>
-    <app-menu-item (click)="clearDNSCache($event)" sfng-tooltip="Flush the local DNS resolver cache">Clear DNS Cache</app-menu-item>
-    <app-menu-item (click)="cleanupHistory($event)" sfng-tooltip="Apply the history retention settings to remove outdated connection records">Cleanup Network History</app-menu-item>
+    <app-menu-item (click)="resetBroadcastState()" sfng-tooltip="Clear the dismissed state so all notifications appear again">{{ 'Reset Notifications State' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="clearDNSCache($event)" sfng-tooltip="Flush the local DNS resolver cache">{{ 'Clear DNS Cache' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="cleanupHistory($event)" sfng-tooltip="Apply the history retention settings to remove outdated connection records">{{ 'Cleanup Network History' | pmTranslate }}</app-menu-item>
     <hr/>
-    <app-menu-item (click)="openDataDir($event)" sfng-tooltip="Open the folder where Portmaster stores its data">Open Data Directory</app-menu-item>
-    <app-menu-item (click)="copyDebugInfo($event)" sfng-tooltip="Copy diagnostic information to the clipboard for support">Copy Debug Info</app-menu-item>
+    <app-menu-item (click)="openDataDir($event)" sfng-tooltip="Open the folder where Portmaster stores its data">{{ 'Open Data Directory' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="copyDebugInfo($event)" sfng-tooltip="Copy diagnostic information to the clipboard for support">{{ 'Copy Debug Info' | pmTranslate }}</app-menu-item>
   </app-menu>
 
   <!-- Pause Menu -->
-  <div sfngTipUpTrigger="navPause" sfngTipUpPassive sfng-tooltip="Pause and Resume" sfngTooltipDelay="1000"
+  <div sfngTipUpTrigger="navPause" sfngTipUpPassive [attr.sfng-tooltip]="'Pause and Resume' | pmTranslate" sfngTooltipDelay="1000"
     snfgTooltipPosition="right" class="link" (click)="pauseMenu.dropdown.toggle(pauseMenuTrigger)" cdkOverlayOrigin
     #pauseMenuTrigger="cdkOverlayOrigin" [class.active]="pauseMenu.dropdown.isOpen">
 
@@ -243,19 +241,19 @@
       </div>
 
       <!-- we show 'Pause SPN...' items even when isPausedSPN to allow pause time modification-->
-      <app-menu-item (click)="pauseSPN($event, 60*5)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">Pause SPN for 5 minutes</app-menu-item>
-      <app-menu-item (click)="pauseSPN($event, 60*15)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">Pause SPN for 15 minutes</app-menu-item>
-      <app-menu-item (click)="pauseSPN($event, 60*60)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">Pause SPN for 1 hour</app-menu-item>
+      <app-menu-item (click)="pauseSPN($event, 60*5)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">{{ 'Pause SPN for 5 minutes' | pmTranslate }}</app-menu-item>
+      <app-menu-item (click)="pauseSPN($event, 60*15)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">{{ 'Pause SPN for 15 minutes' | pmTranslate }}</app-menu-item>
+      <app-menu-item (click)="pauseSPN($event, 60*60)" *ngIf="spnEnabled || isPausedSPN" [disabled]="isPausedInterception">{{ 'Pause SPN for 1 hour' | pmTranslate }}</app-menu-item>
       <hr/>
-      <app-menu-item (click)="pause($event, 60*5)">Pause for 5 minutes</app-menu-item>
-      <app-menu-item (click)="pause($event, 60*15)">Pause for 15 minutes</app-menu-item>
-      <app-menu-item (click)="pause($event, 60*60)">Pause for 1 hour</app-menu-item>
+      <app-menu-item (click)="pause($event, 60*5)">{{ 'Pause for 5 minutes' | pmTranslate }}</app-menu-item>
+      <app-menu-item (click)="pause($event, 60*15)">{{ 'Pause for 15 minutes' | pmTranslate }}</app-menu-item>
+      <app-menu-item (click)="pause($event, 60*60)">{{ 'Pause for 1 hour' | pmTranslate }}</app-menu-item>
       <hr/>
-      <app-menu-item (click)="resume($event)" [disabled]="!isPaused">Resume now</app-menu-item>
+      <app-menu-item (click)="resume($event)" [disabled]="!isPaused">{{ 'Resume now' | pmTranslate }}</app-menu-item>
   </app-menu>
 
   <!-- Power Menu -->
-  <div sfngTipUpTrigger="navPower" sfngTipUpPassive sfng-tooltip="Shutdown and Restart" sfngTooltipDelay="1000"
+  <div sfngTipUpTrigger="navPower" sfngTipUpPassive [attr.sfng-tooltip]="'Shutdown and Restart' | pmTranslate" sfngTooltipDelay="1000"
     snfgTooltipPosition="right" class="link" (click)="powerMenu.dropdown.toggle(powerMenuTrigger)" cdkOverlayOrigin
     #powerMenuTrigger="cdkOverlayOrigin" [class.active]="powerMenu.dropdown.isOpen">
 
@@ -275,8 +273,8 @@
 
   </div>
   <app-menu #powerMenu offsetY="0" offsetX="10" overlayClass="rounded-t">
-    <app-menu-item (click)="shutdown($event)">Shutdown</app-menu-item>
-    <app-menu-item (click)="restart($event)">Restart</app-menu-item>
+    <app-menu-item (click)="shutdown($event)">{{ 'Shutdown' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="restart($event)">{{ 'Restart' | pmTranslate }}</app-menu-item>
   </app-menu>
 
 </div>

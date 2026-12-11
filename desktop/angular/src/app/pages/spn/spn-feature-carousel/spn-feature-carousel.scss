@@ -46,7 +46,7 @@ section {
     }
 
     tr>td:first-of-type {
-      @apply text-left p-2 font-semibold text-base whitespace-nowrap;
+      @apply text-start p-2 font-semibold text-base whitespace-nowrap;
     }
   }
 }

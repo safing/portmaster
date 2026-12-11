@@ -90,7 +90,7 @@ table tr:nth-child(odd) {
     position: absolute;
     top: 10px;
     bottom: 10px;
-    left: 8px;
+    inset-inline-start: 8px;
     width: 1px;
     background-color: rgba(255, 255, 255, 0.1);
   }
@@ -98,35 +98,35 @@ table tr:nth-child(odd) {
 
   ul {
     position: relative;
-    padding-left: 20px;
+    padding-inline-start: 20px;
 
     li:not(:last-of-type) {
       padding-bottom: 0.35rem;
     }
 
     .ip {
-      margin-left: 0.35rem;
+      margin-inline-start: 0.35rem;
     }
 
     .hop-icon {
       display: inline-block;
-      margin-left: -17px;
-      margin-right: 4px;
+      margin-inline-start: -17px;
+      margin-inline-end: 4px;
       font-weight: 400;
 
       &.country {
-        margin-left: -20px;
+        margin-inline-start: -20px;
       }
     }
 
     .hop-title {
-      margin-right: 2px;
+      margin-inline-end: 2px;
     }
 
     .country {
       display: inline-block;
-      margin-left: -20px;
-      margin-right: 4px;
+      margin-inline-start: -20px;
+      margin-inline-end: 4px;
 
       &.unknown {
         height: 14px;

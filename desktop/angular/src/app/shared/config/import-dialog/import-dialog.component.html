@@ -11,35 +11,34 @@
   </svg>
 </header>
 
-<span class="text-xs font-light">Please paste the "Export Content" or use "Choose File" to select one from
-  your hard disk.</span>
+<span class="text-xs font-light">{{ 'Please paste the "Export Content" or use "Choose File" to select one from your hard disk.' | pmTranslate }}</span>
 
 <pre tabindex="0" class="block flex-grow w-full rounded border border-gray-500 language-yaml overflow-auto outline-none"
   #codeBlock id="yaml" contenteditable="true" (blur)="onBlur()" (mouseleave)="onBlur()" (paste)="onPaste($event)"></pre>
 
 <fieldset class="p-2 text-xs font-light bg-gray-400 rounded border border-gray-500 border-solid">
-  <legend class="px-2 py-1 m-0 text-xs w-fit">Configuration</legend>
+  <legend class="px-2 py-1 m-0 text-xs w-fit">{{ 'Configuration' | pmTranslate }}</legend>
 
   <div class="p-2 space-y-2">
     <div class="flex flex-row gap-2" *ngIf="dialogRef.data.type === 'setting'">
       <input type="checkbox" [(ngModel)]="reset" id="reset" />
-      <label class="text-primary" for="reset">Reset all settings to default before importing</label>
+      <label class="text-primary" for="reset">{{ 'Reset all settings to default before importing' | pmTranslate }}</label>
     </div>
 
     <div class="flex flex-row gap-2" *ngIf="result?.containsUnknown">
       <input type="checkbox" id="allowUnknown" [(ngModel)]="allowUnknown" />
-      <label class="text-primary" for="allowUnknown">Allow unknown settings</label>
+      <label class="text-primary" for="allowUnknown">{{ 'Allow unknown settings' | pmTranslate }}</label>
     </div>
 
     <!-- Replacing existing profile must be explicitly accepted for profile (but not for settings...) -->
     <div class="flex flex-row gap-2" *ngIf="result?.replacesExisting && dialogRef.data.type === 'profile'">
       <input type="checkbox" id="allowUnknown" [(ngModel)]="allowReplace" />
-      <label class="text-primary" for="allowUnknown">Allow replacing an existing profile</label>
+      <label class="text-primary" for="allowUnknown">{{ 'Allow replacing an existing profile' | pmTranslate }}</label>
     </div>
 
     <div class="flex flex-row gap-2" *ngIf="result?.restartRequired">
       <input type="checkbox" id="restart" [(ngModel)]="triggerRestart" />
-      <label class="text-primary" for="restart">Automatically restart Portmaster after a successfull import</label>
+      <label class="text-primary" for="restart">{{ 'Automatically restart Portmaster after a successfull import' | pmTranslate }}</label>
     </div>
   </div>
 </fieldset>
@@ -51,7 +50,7 @@
         result.replacesExisting ||
         result.restartRequired))
   ">
-  <legend class="px-2 py-1 m-0 text-xs w-fit">Warning</legend>
+  <legend class="px-2 py-1 m-0 text-xs w-fit">{{ 'Warning' | pmTranslate }}</legend>
 
   <div *ngIf="!!errorMessage" class="flex flex-row gap-2 items-center p-2 w-full text-xs font-normal">
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
@@ -62,11 +61,9 @@
     <span>{{ errorMessage }}</span>
   </div>
 
-  <ul *ngIf="result" class="px-2 py-2 pl-7 list-disc">
+  <ul *ngIf="result" class="px-2 py-2 ps-7 list-disc">
     <li *ngIf="result.containsUnknown">
-      This export contains unknown settings. To import it, you must enable
-      "Allow unknown settings".
-    </li>
+       {{ 'This export contains unknown settings. To import it, you must enable "Allow unknown settings".' | pmTranslate }} </li>
 
     <li *ngIf="result.replacesExisting">
       {{
@@ -81,19 +78,17 @@
     </li>
 
     <li *ngIf="result.restartRequired">
-      This export will require a restart of the Portmaster to take effect.
-    </li>
+       {{ 'This export will require a restart of the Portmaster to take effect.' | pmTranslate }} </li>
   </ul>
 </fieldset>
 
 <div class="flex flex-row justify-between">
   <button>
-    <label class="block" for="avatarInput"> Choose File </label>
+    <label class="block" for="avatarInput">  {{ 'Choose File' | pmTranslate }} </label>
   </button>
 
   <button class="text-white bg-blue" (click)="import()" [disabled]="!result">
-    Import
-  </button>
+     {{ 'Import' | pmTranslate }} </button>
 </div>
 
 <input name="avatarInput" id="avatarInput" class="!hidden" type="file" (change)="loadFile($event)" />

@@ -191,7 +191,7 @@ markdown {
 
   ol,
   ul {
-    padding-left: 0;
+    padding-inline-start: 0;
     margin-top: 0;
     margin-bottom: 0;
   }
@@ -217,7 +217,7 @@ markdown {
   }
 
   dd {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 
   code,
@@ -266,7 +266,7 @@ markdown {
 
   blockquote {
     padding: 0 1rem;
-    border-left: .25rem solid #dfe2e5;
+    border-inset-inline-start: .25rem solid #dfe2e5;
   }
 
   blockquote>:first-child {
@@ -321,7 +321,7 @@ markdown {
 
   ol,
   ul {
-    padding-left: 2rem;
+    padding-inline-start: 2rem;
   }
 
   ol ol,
@@ -393,11 +393,11 @@ markdown {
   }
 
   img[align=right] {
-    padding-left: 20px;
+    padding-inline-start: 20px;
   }
 
   img[align=left] {
-    padding-right: 20px;
+    padding-inline-end: 20px;
   }
 
   code {

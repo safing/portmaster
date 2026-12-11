@@ -14,15 +14,14 @@
     </svg>
   </div>
 
-  <button class="bg-transparent hover:bg-transparent ml-2 cursor-pointer text-tertiary text-xxs hover:text-primary p-2" (click)="clearQuery()" (keyup.enter)="clearQuery()">
-    Clear All
-  </button>
+  <button class="bg-transparent hover:bg-transparent ms-2 cursor-pointer text-tertiary text-xxs hover:text-primary p-2" (click)="clearQuery()" (keyup.enter)="clearQuery()">
+     {{ 'Clear All' | pmTranslate }} </button>
 </div>
 
 <div class="flex flex-row items-center w-full gap-2">
   <sfng-netquery-searchbar [(ngModel)]="textSearch" (ngModelChange)="performSearch()" class="block w-full"
     [labels]="keyTranslation" (fieldsParsed)="onFieldsParsed($event)"></sfng-netquery-searchbar>
-  <button type="button" class="h-full rounded-r-sm btn" (click)="performSearch()">Reload</button>
+  <button type="button" class="h-full rounded-r-sm btn" (click)="performSearch()">{{ 'Reload' | pmTranslate }}</button>
 </div>
 
 <div class="flex flex-row flex-wrap items-center w-full gap-3">
@@ -38,8 +37,7 @@
         (ngModelChange)="performSearch()" (opened)="loadSuggestion(field.key)"
         [dynamicValueTemplate]="dynamicValueTemplate" [sortBy]="sortByCount">
         <ng-container *ngIf="field.value?.loading">
-          <sfng-select-item *sfngSelectValue="null; disabled: true" class="text-secondary">Loading ...
-          </sfng-select-item>
+          <sfng-select-item *sfngSelectValue="null; disabled: true" class="text-secondary">{{ 'Loading ...' | pmTranslate }} </sfng-select-item>
         </ng-container>
 
         <ng-container *ngFor="let value of field.value?.suggestions; trackBy: trackSuggestion">
@@ -52,7 +50,7 @@
                 {{ value.Name || 'N/A' }}
               </span>
             </span>
-            <span class="pr-3 text-xxs text-tertiary whitespace-nowrap">
+            <span class="pe-3 text-xxs text-tertiary whitespace-nowrap">
               #{{ value.count }} connections
             </span>
           </sfng-select-item>
@@ -78,7 +76,7 @@
   <!-- The combinded "more" drop-down that should look like a select component -->
   <ng-template #selectTemplate>
     <button class="sfng-select" [class.active]="customDropdown.isOpen">
-      <span>More</span>
+      <span>{{ 'More' | pmTranslate }}</span>
       <div class="arrow">
         <svg viewBox="0 0 24 24" class="arrow-icon">
           <g fill="none" class="inner">
@@ -121,13 +119,12 @@
 
   <div class="flex flex-row items-center gap-2 px-2 bg-gray-300 border border-gray-300 rounded text-xxs"
     *ngIf="(canUseHistory$ | async)">
-    Search History:
-    <nz-range-picker [nzShowTime]="false" class="py-0" [nzRenderExtraFooter]="customTimeRange" [(ngModel)]="dateFilter"
+     {{ 'Search History:' | pmTranslate }} <nz-range-picker [nzShowTime]="false" class="py-0" [nzRenderExtraFooter]="customTimeRange" [(ngModel)]="dateFilter"
       [nzBorderless]="true" (ngModelChange)="onDateRangeChange($event)" [nzAllowClear]="true" [nzFormat]="dateFormat">
     </nz-range-picker>
 
     <ng-template #customTimeRange>
-      <span class="py-2 uppercase text-xxs text-secondary">Quick Settings</span>
+      <span class="py-2 uppercase text-xxs text-secondary">{{ 'Quick Settings' | pmTranslate }}</span>
       <ul class="grid grid-flow-row grid-cols-3 py-2 text-xs">
         <li tabindex="0" *ngFor="let qds of quickDateSettings" (click)="applyQuickDateSetting(qds)" (keyup.enter)="applyQuickDateSetting(qds)"
           class="cursor-pointer text-secondary hover:text-primary px-2 py-1.5 hover:bg-gray-500 hover:bg-opacity-50 rounded-md">
@@ -167,23 +164,22 @@
 
 <div class="relative flex-shrink-0 my-1 bg-gray-200 p-2 rounded grid" [class.grid-cols-2]="featureBw$ | async">
   <div>
-    <h2 class="text-secondary text-xxs uppercase font-light p-0 m-0 mb-1 w-full text-center">Connections</h2>
+    <h2 class="text-secondary text-xxs uppercase font-light p-0 m-0 mb-1 w-full text-center">{{ 'Connections' | pmTranslate }}</h2>
     <div class="h-32">
       <sfng-netquery-line-chart [data]="connectionChartData" class="h-full" *ngIf="connectionChartData.length > 0" [@fadeIn]></sfng-netquery-line-chart>
     </div>
   </div>
 
   <div *ngIf="featureBw$ | async">
-    <h2 class="text-secondary text-xxs uppercase font-light p-0 m-0 mb-1 w-full text-center">Data Usage</h2>
+    <h2 class="text-secondary text-xxs uppercase font-light p-0 m-0 mb-1 w-full text-center">{{ 'Data Usage' | pmTranslate }}</h2>
     <div class="h-32">
       <sfng-netquery-line-chart [config]="bwChartConfig" [data]="bwChartData" class="h-full" *ngIf="!!bwChartData?.length" [@fadeIn]></sfng-netquery-line-chart>
     </div>
   </div>
 
-  <div class="absolute top-0 bottom-0 left-0 right-0 flex items-center justify-center text-secondary"
+  <div class="absolute top-0 bottom-0 start-0 end-0 flex items-center justify-center text-secondary"
     *ngIf="loading || connectionChartData.length === 0">
-    Loading Chart
-  </div>
+     {{ 'Loading Chart' | pmTranslate }} </div>
 </div>
 
 <ng-template #headerTemplate let-data let-active="active">
@@ -219,12 +215,10 @@
         <!-- SPN Pin specific column rendering -->
         <span *ngIf="key === 'exit_node' && !!data.__exitNode" class="flex flex-row items-center gap-2">
           <span class="text-secondary text-xxs">
-            (
-            <span class="text-primary"
+             {{ '(' | pmTranslate }} <span class="text-primary"
               *ngIf="(data.__exitNode.EntityV4 || data.__exitNode.EntityV6)?.Country as country"
               [appCountryFlags]="country"></span>
-            )
-          </span>
+             {{ ')' | pmTranslate }} </span>
           <span>{{ data.__exitNode.Name }}</span>
         </span>
 
@@ -245,16 +239,15 @@
       <div>
         <app-menu-trigger [menu]="groupedMenu"></app-menu-trigger>
         <app-menu #groupedMenu>
-          <app-menu-item (activate)="useAsFilter(data)">Use as filter</app-menu-item>
+          <app-menu-item (activate)="useAsFilter(data)">{{ 'Use as filter' | pmTranslate }}</app-menu-item>
           <app-menu-item *ngIf="data.__profile"
-            (activate)="router.navigate(['/app', data.__profile.Source, data.__profile.ID])">App Settings
-          </app-menu-item>
+            (activate)="router.navigate(['/app', data.__profile.Source, data.__profile.ID])">{{ 'App Settings' | pmTranslate }} </app-menu-item>
         </app-menu>
       </div>
 
       <ng-container *ngIf="(data._chart | async) as chartData" class="relative">
         <sfng-netquery-line-chart [data]="$any(chartData)" showAxis="false" margin="0"
-          class="absolute top-0 bottom-0 right-0 w-64 bg-gray-100 bg-opacity-25 border border-gray-400 border-opacity-25 rounded-r opacity-75 shadow-inner-xs">
+          class="absolute top-0 bottom-0 end-0 w-64 bg-gray-100 bg-opacity-25 border border-gray-400 border-opacity-25 rounded-r opacity-75 shadow-inner-xs">
         </sfng-netquery-line-chart>
       </ng-container>
       <!-- placeholder for the chart -->
@@ -285,7 +278,7 @@
         >
         <div class="flex flex-row items-center">
           <!-- Auto-Reload Interval countdown--->
-          <span *ngIf="!!autoReloadIntervalName" class="pr-3 text-xxs text-secondary" style="opacity: 0.5;" >
+          <span *ngIf="!!autoReloadIntervalName" class="pe-3 text-xxs text-secondary" style="opacity: 0.5;" >
             {{autoReloadIntervalName}} 
             
             <span *ngIf="(autoReloadInterval$ | async) as interval">
@@ -296,7 +289,7 @@
           </span>
 
           <!-- Last Reload Time -->
-          <span class="pr-3 text-xxs text-secondary" [ngClass]="{
+          <span class="pe-3 text-xxs text-secondary" [ngClass]="{
             'text-yellow-300': ((lastReloadTicker|async)||0) > 60,
             'text-red-300': ((lastReloadTicker|async)||0) > 600
           }">
@@ -324,7 +317,7 @@
 
 <sfng-pagination *ngIf="!loading; else: loadingTemplate" [source]="paginator" class="flex flex-col">
   <ng-template [sfngPageContent]>
-    <sfng-accordion-group class="flex flex-col gap-2 pr-4"
+    <sfng-accordion-group class="flex flex-col gap-2 pe-4"
       *ngIf="(paginator.pageLoading$ | async) === false; else: loadingTemplate" [headerTemplate]="headerTemplate"
       singleMode="false">
 
@@ -335,13 +328,12 @@
 
           <!-- nested accordion for connections inside a group -->
           <ng-container *ngIf="result._group !== null; else: connectionDetails">
-            <sfng-accordion-group class="flex flex-col gap-2 ml-4"
+            <sfng-accordion-group class="flex flex-col gap-2 ms-4"
               *ngIf="(result._group | async) as connsPaginator; else: loadingTemplate" [headerTemplate]="headerTemplate"
               singleMode="false">
 
               <div class="flex flex-row items-center p-2 text-secondary" *ngIf="connsPaginator.total === 0">
-                All connections ended more than 10 minutes ago and have been removed.
-              </div>
+                 {{ 'All connections ended more than 10 minutes ago and have been removed.' | pmTranslate }} </div>
 
               <sfng-pagination [source]="connsPaginator" class="flex flex-col flex-grow gap-2">
                 <ng-template [sfngPageContent]>
@@ -380,8 +372,7 @@
         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
       </path>
     </svg>
-    Loading connections ...
-  </div>
+     {{ 'Loading connections ...' | pmTranslate }} </div>
 </ng-template>
 
 <div class="flex flex-row items-center justify-center flex-shrink-0 w-full gap-1 text-xxs text-tertiary"
@@ -390,40 +381,33 @@
     <path
       d="M11 3a1 1 0 10-2 0v1a1 1 0 102 0V3zM15.657 5.757a1 1 0 00-1.414-1.414l-.707.707a1 1 0 001.414 1.414l.707-.707zM18 10a1 1 0 01-1 1h-1a1 1 0 110-2h1a1 1 0 011 1zM5.05 6.464A1 1 0 106.464 5.05l-.707-.707a1 1 0 00-1.414 1.414l.707.707zM5 10a1 1 0 01-1 1H3a1 1 0 110-2h1a1 1 0 011 1zM8 16v-1h4v1a2 2 0 11-4 0zM12 14c.015-.34.208-.646.477-.859a4 4 0 10-4.954 0c.27.213.462.519.476.859h4.002z" />
   </svg>
-  <span class="font-semibold text-primary">Pro Tip:</span>
+  <span class="font-semibold text-primary">{{ 'Pro Tip:' | pmTranslate }}</span>
   <span class="flex items-center gap-1 protip">
     <ng-container *ngTemplateOutlet="proTips?.get(proTipIdx) || null"></ng-container>
   </span>
 </div>
 
 <ng-template #proTip>
-  Press
-  <pre>CTRL + Space</pre>
-  on any page to bring up the quick search box.
+   {{ 'Press' | pmTranslate }} <pre>{{ 'CTRL + Space' | pmTranslate }}</pre>
+   {{ 'on any page to bring up the quick search box.' | pmTranslate }}
 </ng-template>
 
 <ng-template #proTip>
-  Use your keyboard arrows to navigate through the search suggestions. Press
-  <pre>ENTER</pre> to search for the suggestion or use
-  <pre>Shift + Enter</pre> to add it to the search text.
+   {{ 'Use your keyboard arrows to navigate through the search suggestions. Press' | pmTranslate }} <pre>{{ 'ENTER' | pmTranslate }}</pre>  {{ 'to search for the suggestion or use' | pmTranslate }} <pre>{{ 'Shift + Enter' | pmTranslate }}</pre>  {{ 'to add it to the search text.' | pmTranslate }}
 </ng-template>
 
 <ng-template #proTip>
-  Inside the search box, use
-  <pre>Ctrl + Space</pre> to force loading suggestions.
+   {{ 'Inside the search box, use' | pmTranslate }} <pre>{{ 'Ctrl + Space' | pmTranslate }}</pre>  {{ 'to force loading suggestions.' | pmTranslate }}
 </ng-template>
 
 <ng-template #proTip>
-  Use
-  <pre>Shift + Click</pre> to add connection attributes to the current filter.
+   {{ 'Use' | pmTranslate }} <pre>{{ 'Shift + Click' | pmTranslate }}</pre>  {{ 'to add connection attributes to the current filter.' | pmTranslate }}
 </ng-template>
 
 <ng-template #proTip>
-  Hold
-  <pre>Shift</pre> to highlight attributes that can be used in the filter.
+   {{ 'Hold' | pmTranslate }} <pre>{{ 'Shift' | pmTranslate }}</pre>  {{ 'to highlight attributes that can be used in the filter.' | pmTranslate }}
 </ng-template>
 
 <ng-template #proTip>
-  Hold
-  <pre>CTRL</pre> and click attributes to copy them to the clipboard.
+   {{ 'Hold' | pmTranslate }} <pre>{{ 'CTRL' | pmTranslate }}</pre>  {{ 'and click attributes to copy them to the clipboard.' | pmTranslate }}
 </ng-template>

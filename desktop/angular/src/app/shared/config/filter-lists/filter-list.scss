@@ -22,7 +22,7 @@
     align-items: baseline;
 
     input {
-      @apply mr-2;
+      @apply me-2;
       position: relative;
       top: 2px;
     }
@@ -77,14 +77,14 @@
     @apply pb-2;
 
     fa-icon {
-      margin-right: 0.25rem;
+      margin-inline-end: 0.25rem;
     }
   }
 
   .children {
     display: flex;
     flex-direction: column;
-    margin-left: 1.25rem;
+    margin-inline-start: 1.25rem;
   }
 
   .border {
@@ -92,9 +92,9 @@
     top: 1.2rem;
     bottom: 0.5rem;
     width: 0.7rem;
-    margin-left: -0.85rem;
+    margin-inline-start: -0.85rem;
     border: 1px solid;
-    border-right: none;
+    border-inset-inline-end: none;
     border-top: none;
     @apply border-cards-tertiary;
   }
