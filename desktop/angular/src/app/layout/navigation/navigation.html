@@ -176,6 +176,15 @@
 
   </div>
   <app-menu #settingsMenu offsetY="0" offsetX="10" overlayClass="rounded-t">
+    <div class="flex flex-col gap-2 p-4 text-xxs border-b border-gray-500">
+      <label for="ui-language" class="text-secondary">لغة الواجهة / Interface language</label>
+      <select id="ui-language" class="form-control" [value]="languageService.language"
+        (change)="setUiLanguage($any($event.target).value)">
+        <option value="en">English</option>
+        <option value="ar">العربية</option>
+      </select>
+      <span class="text-secondary">تغيير لغة الواجهة اختياري / UI language is optional</span>
+    </div>
     <div class="flex flex-col p-4 text-xxs">
       <span class="text-secondary">
         Version: <span class="text-primary">{{ versions?.Core?.Version }} </span>
