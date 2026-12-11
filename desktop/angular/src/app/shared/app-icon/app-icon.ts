@@ -1,7 +1,9 @@
+import { BooleanInput, coerceBooleanProperty } from '@angular/cdk/coercion';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   HostBinding,
   Inject,
   Input,
@@ -12,16 +14,15 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import {
+  AppProfile,
   AppProfileService,
   PORTMASTER_HTTP_API_ENDPOINT,
   PortapiService,
   Record,
-  deepClone,
 } from '@safing/portmaster-api';
-import { Subscription, map, of } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { Observable, Subscription, of } from 'rxjs';
+import { filter, map, startWith, switchMap, take } from 'rxjs/operators';
 import { AppIconResolver } from './app-icon-resolver';
-import { AppProfile } from 'projects/safing/portmaster-api/src/public-api';
 
 // Interface that must be satisfied for the profile-input
 // of app-icon.
@@ -36,6 +37,16 @@ export interface IDandName {
   Name: string;
 }
 
+function isFullAppProfile(p: IDandName | null | undefined | string): p is AppProfile {
+  return (
+    typeof p === 'object' &&
+    p !== null &&
+    'Icons' in p &&
+    !!p.ID &&
+    !!p.Source
+  );
+}
+
 // Some icons we don't want to show on the UI.
 // Note that this works on a best effort basis and might
 // start breaking with updates to the built-in icons...
@@ -48,14 +59,13 @@ const iconBlobsToIgnore = [
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADo0lEQVRYhe2Wu28cVRTGf+fcuzZeY0NCUqTgD3C8mzRU0KDQEgmqoBSGhoKWAlFEKYyQAAkrTRRqOpCQkOhAkUCio4D4IYSAzkkKB+wQbLy7c8+hmNmd2WecDQoFfNJodGfn7vc4Z84M/I9/GfLeB1cutdqH7zxSUli9fOntd4EsmrVXL1xcodVqAf6PEl37+AveWDk/dP78s08vA1eBvSgSDnd3bs49DJGKICIg+dod3J3XXn6Ogz9+49WXnu07F1gA9mOWJRqNBrNRcJ8mAQF8ZHYyuBYhI/DlV9cBAqARnBAj2agdjwARoBaETnK+/eY7NMwfaaPZPueefwaA73+4MfKeM80GAC+8+QkA19cukCQOC+ga1zDPR1//jIgjWhzBEQWNBupoNESdldNn2dm5w/FjT/SIpkEcvLAwX0PUQRwNXQGOBCvXoVpxZ31jc2ICEwWY+1y19AvzEQr3GgAtiLUUo8F690tB5DhC3sgiw800f2p/fAJ/tTtoyMOo1yOqnscdnINOIqNDO+vQbrdwMTRWEnBhfXNyAvOn9qmfOBgvwKxwC9TnAskTN3f32PnzHi1robEbv6HFUVGQJ+AOIvkQgL4U6icOqC9OSKCKu4cH/HT7Nh3P0GiEWkEcc+LBEhylB+qL+ywe+328gGrFNre3kWiE6EjsOi5EqPVS6EGEZrOJW0JVR5KMIy8TqCjQmlUcl7GLlvGrlgLcYWNzY2ICk1CUoFSgtdRPHAwtYteQeimUCuDsmebEMX7l3Pv3E1BCY+lUgqNaFZJ663ID3Fh/6ARKhFrqNVq15lVy1dRP1FjGRaZ6lQwnEKqkw+Si/QLMATwnHxhA7o65k2UJM0NwanOP30dATAPkhmjlmuYiuhCcja0fR7prNhqA4W5Fjwz3ydBTEGLZaKoV99p13y8AnGZjeeT4dfd8LrnnCYyoUQTQQsGtW7/y+tPnR7oZxPb2LywvncRd2dzaGnnP6aUlzBLJvKt1tIAsObUAF195kZ2dO0cSsLx0EgAz6yWQO3aSGeZOJ8swS5gNj+c+AeYwE4QgxlPHF6nNzkBKpGQ4EGMAnSksOGCA41nisJP/eTfuVIjAHQRCCITiPaPjBAC0kwMKMkvW7vuJTgZQffSkOBRCLqeL0cN4PKLA6trah2/FGB97wL05oSohKCEEzMBSRkpp4gf+3d3dq+SOTIAZ4Enyz+QwjYgpkIB7wF6RIxGo8eAJTgsDOpB/jP+38TcKdstukjAxWQAAAABJRU5ErkJggg==',
 ];
 const iconIDsToIgnore = [
-  "a27898ddfa4e0481b62c69faa196919a738fcade",
-	"5a3eea8bcd08b9336ce9c5083f26185164268ee9",
-	"573393d6ad238d255b20dc1c1b303c95debe6965",
-	"d459b2cb23c27cc31ccab5025533048d5d8301bf",
-	"d35a0d91ebfda81df5286f68ec5ddb1d6ad6b850",
-	"cc33187385498384f1b648e23be5ef1a2e9f5f71",
+  'a27898ddfa4e0481b62c69faa196919a738fcade',
+  '5a3eea8bcd08b9336ce9c5083f26185164268ee9',
+  '573393d6ad238d255b20dc1c1b303c95debe6965',
+  'd459b2cb23c27cc31ccab5025533048d5d8301bf',
+  'd35a0d91ebfda81df5286f68ec5ddb1d6ad6b850',
+  'cc33187385498384f1b648e23be5ef1a2e9f5f71',
 ];
-
 
 const profilesToIgnore = ['local/_unidentified', 'local/_unsolicited'];
 
@@ -68,8 +78,11 @@ const profilesToIgnore = ['local/_unidentified', 'local/_unsolicited'];
 export class AppIconComponent implements OnInit, OnDestroy {
   private sub = Subscription.EMPTY;
   private initDone = false;
+  private lastSignature = '';
+  private fallbackColor = 'var(--text-tertiary)';
 
-  private resovler = inject(AppIconResolver);
+  private resolver = inject(AppIconResolver);
+  private elementRef = inject(ElementRef);
 
   /** @private The data-URL for the app-icon if available */
   src: SafeUrl | string = '';
@@ -78,20 +91,21 @@ export class AppIconComponent implements OnInit, OnDestroy {
   @Input()
   set profile(p: IDandName | null | undefined | string) {
     if (typeof p === 'string') {
-      const parts = p.split("/")
+      const parts = p.split('/');
       p = {
         Source: parts[0],
         ID: parts[1],
         Name: '',
-      }
+      };
     }
 
-    if (!!this._profile && !!p && this._profile.ID === p.ID) {
-      // skip if this is the same profile
+    const sig = this.profileSignature(p);
+    if (this.initDone && sig === this.lastSignature) {
       return;
     }
 
     this._profile = p || null;
+    this.lastSignature = sig;
 
     if (this.initDone) {
       this.updateView();
@@ -101,6 +115,24 @@ export class AppIconComponent implements OnInit, OnDestroy {
     return this._profile;
   }
   private _profile: IDandName | null = null;
+
+  /** Whether the parent supplies full profile updates from a live stream. */
+  @Input()
+  set liveProfile(value: BooleanInput) {
+    const liveProfile = coerceBooleanProperty(value);
+    if (liveProfile === this._liveProfile) {
+      return;
+    }
+
+    this._liveProfile = liveProfile;
+    if (this.initDone) {
+      this.updateView();
+    }
+  }
+  get liveProfile(): boolean {
+    return this._liveProfile;
+  }
+  private _liveProfile = false;
 
   /** isIgnoredProfile is set to true if the profile is part of profilesToIgnore */
   isIgnoredProfile = false;
@@ -125,33 +157,33 @@ export class AppIconComponent implements OnInit, OnDestroy {
     @Inject(PORTMASTER_HTTP_API_ENDPOINT) private httpAPI: string
   ) { }
 
-  /** Updates the view of the app-icon and tries to find the actual application icon */
-  private requestedAnimationFrame: number | null = null;
-  private updateView(skipIcon = false) {
-    if (this.requestedAnimationFrame !== null) {
-      cancelAnimationFrame(this.requestedAnimationFrame);
+  private profileSignature(p: IDandName | null | undefined): string {
+    if (!p) {
+      return '';
     }
+    const firstIcon = isFullAppProfile(p) && p.Icons?.length ? p.Icons[0] : null;
+    return `${p.Source || ''}/${p.ID || ''}|${p.Name || ''}|${firstIcon?.Type || ''}:${firstIcon?.Source || ''}:${firstIcon?.Value || ''}`;
+  }
 
-    this.requestedAnimationFrame = requestAnimationFrame(() => {
-      this.__updateView(skipIcon);
-    })
+  private clearAsyncWork() {
+    this.sub.unsubscribe();
+    this.sub = Subscription.EMPTY;
   }
 
   ngOnInit(): void {
-    this.updateView();
     this.initDone = true;
+    this.updateView();
   }
 
-  private __updateView(skipIcon = false) {
-    this.requestedAnimationFrame = null;
-
+  private updateView(skipIcon = false) {
     const p = this.profile;
     const sourceAndId = this.getIDAndSource();
 
     if (!!p && sourceAndId !== null) {
       let idx = 0;
-      for (let i = 0; i < (p.ID || p.Name).length; i++) {
-        idx += (p.ID || p.Name).charCodeAt(i);
+      const keyStr = p.ID || p.Name;
+      for (let i = 0; i < keyStr.length; i++) {
+        idx += keyStr.charCodeAt(i);
       }
 
       const combinedID = `${sourceAndId[0]}/${sourceAndId[1]}`;
@@ -159,19 +191,20 @@ export class AppIconComponent implements OnInit, OnDestroy {
 
       this.updateLetter(p);
 
-      if (!this.isIgnoredProfile) {
-        this.color = AppColors[idx % AppColors.length];
-      } else {
-        this.color = 'transparent';
-      }
+      this.fallbackColor = !this.isIgnoredProfile
+        ? AppColors[idx % AppColors.length]
+        : 'transparent';
+      this.color = this.fallbackColor;
 
       if (!skipIcon) {
-        this.tryGetSystemIcon();
+        this.tryGetSystemIcon(sourceAndId, combinedID);
       }
-
     } else {
+      this.clearAsyncWork();
       this.isIgnoredProfile = false;
-      this.color = 'var(--text-tertiary)';
+      this.src = '';
+      this.fallbackColor = 'var(--text-tertiary)';
+      this.color = this.fallbackColor;
     }
 
     this.changeDetectorRef.markForCheck();
@@ -184,15 +217,11 @@ export class AppIconComponent implements OnInit, OnDestroy {
         // we might get the name with search-highlighting which
         // will then include <em> tags. If the first character is a <
         // make sure to strip all HTML tags before getting [0].
-        this.letter = p.Name.replace(
-          /(&nbsp;|<([^>]+)>)/gi,
-          ''
-        )[0].toLocaleUpperCase();
+        const stripped = p.Name.replace(/(&nbsp;|<([^>]+)>)/gi, '');
+        this.letter = (stripped[0] || '?').toLocaleUpperCase();
       } else {
-        this.letter = p.Name[0];
+        this.letter = p.Name[0].toLocaleUpperCase();
       }
-
-      this.letter = this.letter.toLocaleUpperCase();
     } else {
       this.letter = '?';
     }
@@ -209,7 +238,7 @@ export class AppIconComponent implements OnInit, OnDestroy {
     }
 
     // if there's a source ID only holds the profile ID
-    if (!!this.profile.Source) {
+    if (this.profile.Source) {
       return [this.profile.Source, id];
     }
 
@@ -224,17 +253,119 @@ export class AppIconComponent implements OnInit, OnDestroy {
     return ['local', id];
   }
 
-  /**
-   * Tries to get the application icon form the system.
-   * Requires the app to be running in the electron wrapper.
-   */
-  private tryGetSystemIcon() {
-    const sourceAndId = this.getIDAndSource();
-    if (sourceAndId === null) {
-      return;
+  private applyIconValue(icon: string) {
+    if (iconBlobsToIgnore.some((i) => i === icon)) {
+      icon = '';
+    } else if (iconIDsToIgnore.some((i) => icon.includes(i))) {
+      icon = '';
+    }
+    if (icon !== '') {
+      this.src = this.sanitzier.bypassSecurityTrustUrl(icon);
+      this.color = 'unset';
+    } else {
+      this.src = '';
+      this.color = this.fallbackColor;
+    }
+    this.changeDetectorRef.markForCheck();
+    this.parentCdr.markForCheck();
+  }
+
+  private applyFullProfile(profile: AppProfile, combinedID: string) {
+    this.updateLetter(profile);
+
+    if (profile.Icons?.length) {
+      const firstIcon = profile.Icons[0];
+
+      switch (firstIcon.Type) {
+        case 'database':
+          this.sub = this.portapi
+            .get<Record & { iconData: string }>(firstIcon.Value)
+            .pipe(map((result) => result.iconData))
+            .subscribe({
+              next: (icon) => this.applyIconValue(icon),
+              error: (err) => console.error(err),
+            });
+          return;
+
+        case 'api':
+          this.applyIconValue(`${this.httpAPI}/v1/profile/icon/${firstIcon.Value}`);
+          return;
+
+        case 'path':
+        case '':
+          this.applyIconValue('');
+          return;
+
+        default:
+          console.error(`Icon type ${firstIcon.Type} not yet supported`);
+          this.applyIconValue('');
+          return;
+      }
     }
 
-    this.sub.unsubscribe();
+    // Listen for locally resolved icon updates without opening a backend qsub per card.
+    this.sub = this.resolveProfileIcon(profile, combinedID).subscribe((icon) => this.applyIconValue(icon));
+  }
+
+  private resolveProfileIcon({ Source, ID }: AppProfile, combinedID: string): Observable<string> {
+    if (this.isIgnoredProfile) {
+      return of('');
+    }
+
+    return new Observable<string>((subscriber) => {
+      let cancelRetry: (() => void) | undefined;
+      let unobserve: (() => void) | undefined;
+
+      const observe = () => {
+        unobserve?.();
+        let becameVisible = false;
+        const stop = this.resolver.observeVisibility(this.elementRef.nativeElement, () => {
+          becameVisible = true;
+          unobserve = undefined;
+          this.resolver.resolveIcon({ Source, ID });
+        });
+        // The visibility callback can run synchronously when there is no observer.
+        if (!becameVisible) {
+          unobserve = stop;
+        }
+      };
+
+      subscriber.add(() => {
+        cancelRetry?.();
+        unobserve?.();
+      });
+      subscriber.add(
+        this.resolver.iconResolved$
+          .pipe(filter((ev) => ev.key === combinedID))
+          .subscribe(({ filename }) => subscriber.next(`${this.httpAPI}/v1/profile/icon/${filename}`))
+      );
+      subscriber.add(
+        this.resolver.iconFailed$
+          .pipe(filter((ev) => ev.key === combinedID))
+          .subscribe(({ retryAfterMs }) => {
+            cancelRetry?.();
+            cancelRetry = this.resolver.scheduleRetry(retryAfterMs, () => {
+              cancelRetry = undefined;
+              observe();
+            });
+          })
+      );
+
+      observe();
+    }).pipe(take(1), startWith(''));
+  }
+
+  /**
+   * Uses full profiles from a live parent stream to avoid per-card database
+   * subscriptions. Other inputs receive updates through watchAppProfile.
+   */
+  private tryGetSystemIcon(sourceAndId: [string, string], combinedID: string) {
+    this.clearAsyncWork();
+
+    if (this.liveProfile && isFullAppProfile(this._profile)) {
+      this.applyFullProfile(this._profile, combinedID);
+      return;
+    }
 
     this.sub = this.profileService
       .watchAppProfile(sourceAndId[0], sourceAndId[1])
@@ -242,30 +373,20 @@ export class AppIconComponent implements OnInit, OnDestroy {
         switchMap((profile: AppProfile) => {
           this.updateLetter(profile);
 
-          if (!!profile.Icons?.length) {
+          if (profile.Icons?.length) {
             const firstIcon = profile.Icons[0];
-
-            console.log(`profile ${profile.Name} has icon of from source ${firstIcon.Source} stored in ${firstIcon.Type}`)
 
             switch (firstIcon.Type) {
               case 'database':
                 return this.portapi
                   .get<Record & { iconData: string }>(firstIcon.Value)
-                  .pipe(
-                    map((result) => {
-                      return result.iconData;
-                    })
-                  );
+                  .pipe(map((result) => result.iconData));
 
               case 'api':
                 return of(`${this.httpAPI}/v1/profile/icon/${firstIcon.Value}`);
 
               case 'path':
-                // TODO: Silently ignore for now.
-                return of('');
-
               case '':
-                // Icon is not set.
                 return of('');
 
               default:
@@ -273,41 +394,17 @@ export class AppIconComponent implements OnInit, OnDestroy {
             }
           }
 
-          this.resovler.resolveIcon(profile);
-
-          // return an empty icon here. If the resolver manages to find an icon
-          // the profle will get updated and we'll run again here.
-          return of('');
+          return this.resolveProfileIcon(profile, combinedID);
         })
       )
       .subscribe({
-        next: (icon) => {
-          if (iconBlobsToIgnore.some((i) => i === icon)) {
-            icon = '';
-          } else if (iconIDsToIgnore.some((i) => icon.includes(i))) {
-            // TODO: This just checks if the value (blob, URL, etc.) contains
-            // the SHA1 sum of the icon, which is used in the URL of api icon types.
-            // This is very unlikely to have false positivies, but this could still
-            // be done a lot cleaner.
-            icon = '';
-          }
-          if (icon !== '') {
-            this.src = this.sanitzier.bypassSecurityTrustUrl(icon);
-            this.color = 'unset';
-          } else {
-            this.src = '';
-            this.color =
-              this.color === 'unset' ? 'var(--text-tertiary)' : this.color;
-          }
-          this.changeDetectorRef.detectChanges();
-          this.parentCdr.markForCheck();
-        },
+        next: (icon) => this.applyIconValue(icon),
         error: (err) => console.error(err),
       });
   }
 
   ngOnDestroy(): void {
-    this.sub.unsubscribe();
+    this.clearAsyncWork();
   }
 }
 

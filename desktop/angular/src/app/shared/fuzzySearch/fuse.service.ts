@@ -53,11 +53,11 @@ export class FuzzySearchService {
 
   private handleHighlight<T extends {}>(result: FuseResult<T>[], options: FuseSearchOpts<T>): FuseResult<T>[] {
     return result.map(matchObject => {
-      matchObject.item = deepClone(matchObject.item);
-
       if (!matchObject.matches) {
         return matchObject;
       }
+
+      matchObject.item = deepClone(matchObject.item);
 
       for (let match of matchObject.matches!) {
         const indices = match.indices;

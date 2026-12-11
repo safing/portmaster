@@ -51,4 +51,10 @@
   // Since we're using a grid-gap anyway we need
   // to clear the margin.
   @apply mt-0;
+  contain: layout style;
+}
+
+.load-more-sentinel {
+  grid-column: 1 / -1;
+  height: 1px;
 }

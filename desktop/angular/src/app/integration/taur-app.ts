@@ -34,14 +34,17 @@ function asyncInvoke<T>(method: string, args: object): Promise<T> {
     })
 
     // Only make the invoke call after the listener is registered
-    listenerPromise.then(() => {
+    listenerPromise.then((unlisten) => {
       invoke<string>(method, {
         ...args,
         responseId: eventId,
       }).catch((err: any) => {
+        unlisten();
         console.error("tauri:invoke rejected: ", method, args, err);
         reject(err)
       });
+    }, (err) => {
+      reject(err);
     })
   });
 }
