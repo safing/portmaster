@@ -2,7 +2,7 @@
   @apply flex flex-col p-4 bg-gray-300 rounded shadow w-full relative gap-2 overflow-hidden;
 
   .disabled-bg {
-    @apply absolute top-0 left-0 text-gray-500 opacity-50;
+    @apply absolute top-0 start-0 text-gray-500 opacity-50;
   }
 
   &.disabled {
@@ -36,12 +36,12 @@
   overflow: hidden;
   position: absolute;
   top: 0px;
-  right: 0px;
+  inset-inline-end: 0px;
   z-index: 100;
 }
 
 .ribbon__content {
-  left: -7px;
+  inset-inline-start: -7px;
   top: 25px;
   -webkit-transform: rotate(45deg);
   -ms-transform: rotate(45deg);
@@ -57,4 +57,10 @@
   outline-color: #fff;
   outline-width: 1px;
   outline-style: solid;
+}
+
+:host-context([dir="rtl"]) .ribbon__content {
+  -webkit-transform: rotate(-45deg);
+  -ms-transform: rotate(-45deg);
+  transform: rotate(-45deg);
 }

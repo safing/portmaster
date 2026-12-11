@@ -54,7 +54,7 @@ div.settings-nav {
           width: 1px;
           height: 1rem;
           @apply bg-white block absolute;
-          left: 0.5rem;
+          inset-inline-start: 0.5rem;
         }
 
         ul.settings {
@@ -65,10 +65,10 @@ div.settings-nav {
       ul.settings {
         position: unset;
         @apply mt-2;
-        @apply ml-2;
-        @apply pl-3;
+        @apply ms-2;
+        @apply ps-3;
         @apply text-xs;
-        @apply border-l;
+        @apply border-s;
         @apply border-cards-tertiary;
         display: none;
 
@@ -86,10 +86,10 @@ div.settings-nav {
   height: 1rem;
   @apply bg-blue block absolute rounded-full w-1 h-1;
   top: 0.45rem;
-  left: -1rem;
+  inset-inline-start: -1rem;
 }
 
 .user-defined-value.category:before {
-  left: -2rem;
+  inset-inline-start: -2rem;
   top: 0.35rem;
 }

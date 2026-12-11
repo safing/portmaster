@@ -5,9 +5,11 @@ import { ToAppProfilePipe } from "./to-profile.pipe";
 import { DurationPipe } from "./duration.pipe";
 import { RoundPipe } from "./round.pipe";
 import { ToSecondsPipe } from "./to-seconds.pipe";
+import { PortmasterTranslatePipe } from "../../services/translate.pipe";
 
 @NgModule({
   declarations: [
+    PortmasterTranslatePipe,
     TimeAgoPipe,
     BytesPipe,
     ToAppProfilePipe,
@@ -16,6 +18,7 @@ import { ToSecondsPipe } from "./to-seconds.pipe";
     ToSecondsPipe
   ],
   exports: [
+    PortmasterTranslatePipe,
     TimeAgoPipe,
     BytesPipe,
     ToAppProfilePipe,

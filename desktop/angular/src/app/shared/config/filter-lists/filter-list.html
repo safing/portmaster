@@ -4,7 +4,7 @@
     <div class="node">
       <div class="relative head">
         <span *ngIf="node.hasSelectedChildren"
-          class="relative block w-1 h-1 rounded-full -left-2.5 -mr-1 -top-0.5 bg-blue"></span>
+          class="relative block w-1 h-1 rounded-full -start-2.5 -me-1 -top-0.5 bg-blue"></span>
         <input type="checkbox" [ngModel]="node.selected" (ngModelChange)="updateNode(node, $event)">
 
         <label>
@@ -29,12 +29,10 @@
         <div class="expand" (click)="node.expanded = !node.expanded">
           <ng-container *ngIf="!node.expanded">
             <fa-icon icon="chevron-right"></fa-icon>
-            Expand
-          </ng-container>
+             {{ 'Expand' | pmTranslate }} </ng-container>
           <ng-container *ngIf="node.expanded">
             <fa-icon icon="chevron-down"></fa-icon>
-            Collapse
-          </ng-container>
+             {{ 'Collapse' | pmTranslate }} </ng-container>
         </div>
       </div>
 

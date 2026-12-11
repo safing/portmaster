@@ -1,8 +1,6 @@
-<h1>Trackers Are Blocked System-Wide</h1>
+<h1>{{ 'Trackers Are Blocked System-Wide' | pmTranslate }}</h1>
 
-<p>Portmaster automatically blocks ads, trackers and malware hosts on your whole device. Portmaster knows what to block
-  through trusted domain lists, which are also used by Ad-Blockers in browsers, etc. You can always customize this in
-  the settings.</p>
+<p>{{ 'Portmaster automatically blocks ads, trackers and malware hosts on your whole device. Portmaster knows what to block through trusted domain lists, which are also used by Ad-Blockers in browsers, etc. You can always customize this in the settings.' | pmTranslate }}</p>
 
 <sfng-dropdown label="Customize" class="w-full" maxHeight="300px" maxWidth="600px" offsetY="0">
   <app-generic-setting class="h-full" [setting]="setting" [attr.id]="setting?.Key" (save)="saveSetting($event)"

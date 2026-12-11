@@ -2,6 +2,6 @@
 
 .pill-container {
   @include pill-container;
-  @apply pl-2;
+  @apply ps-2;
   @apply bg-buttons-dark;
 }

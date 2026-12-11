@@ -1,14 +1,14 @@
 <div class="flex flex-row items-center gap-2">
   <div class="relative w-full">
     <input type="text" placeholder="SEARCH" [(ngModel)]="searchTerm" (ngModelChange)="triggerSearch.next($event)"
-      class="!pl-7 !pr-16">
+      class="!ps-7 !pe-16">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-      class="absolute w-4 h-4 top-1.5 left-1.5">
+      class="absolute w-4 h-4 top-1.5 start-1.5">
       <path fill-rule="evenodd"
         d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
         clip-rule="evenodd" />
     </svg>
-    <span class="text-xxs uppercase text-secondary absolute right-1.5 top-2 font-light">
+    <span class="text-xxs uppercase text-secondary absolute end-1.5 top-2 font-light">
       {{allProfiles.length}} Apps
     </span>
   </div>
@@ -24,7 +24,7 @@
 
   <sfng-dropdown [triggerTemplate]="settingsTrigger">
     <div class="flex flex-col gap-2 p-2">
-      <h4>Sort By</h4>
+      <h4>{{ 'Sort By' | pmTranslate }}</h4>
       <sfng-select displayMode="inline" [ngModel]="sortOrder" (ngModelChange)="updateSortOrder($event)">
         <ng-container *ngFor="let sortMethod of sortTypes">
           <sfng-select-item
@@ -58,7 +58,7 @@
   <sfng-accordion *ngFor="let profile of profiles; trackBy: trackProfile" [data]="profile"
     [(active)]="profile.expanded">
     <div class="relative my-3 border-t border-gray-300">
-      <span class="absolute right-0 block pl-2 bg-gray-100 text-tertiary -top-2 text-xxs"> {{ profile.exitPins.length }}
+      <span class="absolute end-0 block ps-2 bg-gray-100 text-tertiary -top-2 text-xxs"> {{ profile.exitPins.length }}
         IDENTITIES</span>
     </div>
 
@@ -72,7 +72,7 @@
         class="flex flex-col bg-gray-200 rounded outline-none justify-items-stretch">
         <span class="flex flex-row items-center p-2 bg-gray-300 rounded-t">
           <ng-container class="flex-grow overflow-hidden" *ngIf="identity.EntityV4 || identity.EntityV6 as entity">
-            <span class="block w-6 text-left" [appCountryFlags]="entity.Country"></span>
+            <span class="block w-6 text-start" [appCountryFlags]="entity.Country"></span>
             <span class="overflow-hidden font-medium text-primary text-ellipsis"> {{ entity.IP }} </span>
           </ng-container>
         </span>
@@ -82,12 +82,12 @@
             [queryParams]="{q: 'groupby:\'\' exit_node:' + identity.ID + ' profile:'+profile.ID}"
             (click)="$event.stopPropagation()">
             {{ identity.count }}
-            <span class="font-light text-secondary">Connections</span>
+            <span class="font-light text-secondary">{{ 'Connections' | pmTranslate }}</span>
           </span>
           <span
             class="p-2 bg-gray-300 bg-opacity-50 rounded-br outline-none cursor-pointer text-primary text-xxs hover:bg-gray-400"
             [routerLink]="['/spn']" [queryParams]="{app: profile.ID, pin: identity.ID}">
-            <span class="font-light text-secondary">HOPS:</span>
+            <span class="font-light text-secondary">{{ 'HOPS:' | pmTranslate }}</span>
             {{ identity.HopDistance }}
           </span>
         </div>
@@ -162,7 +162,7 @@
 
     <app-count-indicator *ngIf="!isByteSortOrder; else: bytesTemplate" [count]="data.size" [countAllowed]="data.countAllowed"></app-count-indicator>
     <ng-template #bytesTemplate>
-      <div style="font-size: 0.6rem" class="bg-gray-300 font-light p-0.5 pr-1 rounded-md w-14 flex-shrink-0 flex-grow-0 ">
+      <div style="font-size: 0.6rem" class="bg-gray-300 font-light p-0.5 pe-1 rounded-md w-14 flex-shrink-0 flex-grow-0 ">
         <span class="flex flex-row leading-3 justify-between items-center text-deepPurple-200">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3">
             <path fill-rule="evenodd" d="M10 15a.75.75 0 01-.75-.75V7.612L7.29 9.77a.75.75 0 01-1.08-1.04l3.25-3.5a.75.75 0 011.08 0l3.25 3.5a.75.75 0 11-1.08 1.04l-1.96-2.158v6.638A.75.75 0 0110 15z" clip-rule="evenodd" />

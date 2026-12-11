@@ -1,6 +1,6 @@
 <div
   class="relative flex flex-row flex-wrap items-center h-full px-5 py-5 bg-gray-200 border-l border-transparent rounded-r"
-  [class.pr-8]="lockDefaults" [ngClass]="{
+  [class.pe-8]="lockDefaults" [ngClass]="{
     'border-blue': enableActiveBorder && _setting?.Value !== undefined && !rejected,
     'border-red': enableActiveBorder &&  rejected,
     'border-yellow-300': selected,
@@ -8,7 +8,7 @@
     'hidden': selectMode && !userConfigured
   }">
 
-  <input class="absolute -left-5 my-auto" type="checkbox" *ngIf="selectMode && userConfigured" [(ngModel)]="selected"
+  <input class="absolute -start-5 my-auto" type="checkbox" *ngIf="selectMode && userConfigured" [(ngModel)]="selected"
     (ngModelChange)="selectedChange.next($event)">
 
   <div class="flex flex-col flex-grow">
@@ -22,7 +22,7 @@
           'border-green-300 text-green-300': !_setting?.RequiresRestart,
           'border-yellow text-yellow cursor-pointer hover:bg-yellow hover:text-gray-200': _setting?.RequiresRestart
         }" [@fadeIn]>
-        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 mr-1" viewBox="0 0 20 20"
+        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 me-1" viewBox="0 0 20 20"
           fill="currentColor">
           <path fill-rule="evenodd"
             d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
@@ -34,7 +34,7 @@
 
       <span *ngIf="rejected" (click)="abortChange()"
         class="px-1.5 py-0.5 border-red-300 border text-red-300 rounded inline-flex justify-evenly items-center text-xxs hover:bg-red hover:text-white mb-0.5 cursor-pointer">
-        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 mr-1" *ngIf="rejected" fill="none"
+        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 me-1" *ngIf="rejected" fill="none"
           viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -44,13 +44,12 @@
 
       <span *ngIf="_upgradeRequired" (click)="openAccountDetails()"
         class="px-1.5 py-0.5 border-red-300 border text-red-300 rounded inline-flex justify-evenly items-center text-xxs hover:bg-red hover:text-white mb-0.5 cursor-pointer">
-        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24"
+        <svg xmlns="http://www.w3.org/2000/svg" class="inline-block w-4 h-4 me-1" fill="none" viewBox="0 0 24 24"
           stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
         </svg>
-        This feature requires a subscription.
-      </span>
+         {{ 'This feature requires a subscription.' | pmTranslate }} </span>
     </div>
 
     <span class="flex flex-row items-center justify-start space-x-2" *ngIf="setting?.ReleaseLevel !== releaseLevel.Stable ||
@@ -61,16 +60,16 @@
         *appExpertiseLevel="'developer'">{{setting?.Key}}</span>
 
       <span class="inline-block px-1.5 py-0.5 text-gray-100 bg-yellow-300 rounded text-xxs"
-        *ngIf="setting?.ReleaseLevel === releaseLevel.Beta">Beta</span>
+        *ngIf="setting?.ReleaseLevel === releaseLevel.Beta">{{ 'Beta' | pmTranslate }}</span>
 
       <span class="inline-block px-1.5 py-0.5 text-white bg-red-300 rounded text-xxs"
-        *ngIf="setting?.ReleaseLevel === releaseLevel.Experimental">Experimental</span>
+        *ngIf="setting?.ReleaseLevel === releaseLevel.Experimental">{{ 'Experimental' | pmTranslate }}</span>
 
       <span class="inline-block px-1.5 py-0.5 bg-gray-400 rounded text-xxs text-secondary"
-        *ngIf="setting?.ExpertiseLevel === expertise.expert">Advanced</span>
+        *ngIf="setting?.ExpertiseLevel === expertise.expert">{{ 'Advanced' | pmTranslate }}</span>
 
       <span class="inline-block px-1.5 py-0.5 text-gray-100 bg-yellow-300 rounded text-xxs"
-        *ngIf="setting?.ExpertiseLevel === expertise.developer">Developer</span>
+        *ngIf="setting?.ExpertiseLevel === expertise.developer">{{ 'Developer' | pmTranslate }}</span>
 
     </span>
   </div>
@@ -84,7 +83,7 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
           d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
       </svg>
-      <span class="ml-1 text-xs">Quick Settings</span>
+      <span class="ms-1 text-xs">{{ 'Quick Settings' | pmTranslate }}</span>
     </app-menu-trigger>
 
     <app-menu #quickSettingsMenu>
@@ -103,8 +102,8 @@
         (ngModelChange)="updateValue($event, true)" [symbolMap]="symbolMap"></app-rule-list>
 
       <div class="stacked-values" *ngIf="showStackable">
-        <h4>This setting stacks on top of the following <a class="underline text-tertiary hover:text-primary"
-            routerLink="/settings" [queryParams]="{setting: setting?.Key}">global setting</a>:</h4>
+        <h4>{{ 'This setting stacks on top of the following' | pmTranslate }} <a class="underline text-tertiary hover:text-primary"
+            routerLink="/settings" [queryParams]="{setting: setting?.Key}">{{ 'global setting' | pmTranslate }}</a>{{ ':' | pmTranslate }}</h4>
         <app-rule-list class="w-full mt-4" [readonly]="true" [symbolMap]="symbolMap" [ngModel]="setting?.GlobalDefault">
         </app-rule-list>
       </div>
@@ -123,8 +122,8 @@
         [readonly]="disabled"></app-ordered-list>
 
       <div class="stacked-values" *ngIf="showStackable">
-        <h4>This setting stacks on top of the following <a class="underline text-tertiary hover:text-primary"
-            routerLink="/settings" [queryParams]="{setting: setting?.Key}">global setting</a>:</h4>
+        <h4>{{ 'This setting stacks on top of the following' | pmTranslate }} <a class="underline text-tertiary hover:text-primary"
+            routerLink="/settings" [queryParams]="{setting: setting?.Key}">{{ 'global setting' | pmTranslate }}</a>{{ ':' | pmTranslate }}</h4>
         <app-ordered-list class="w-full mt-4" [ngModel]="setting?.GlobalDefault" [readonly]="true"></app-ordered-list>
       </div>
     </ng-container>
@@ -138,8 +137,8 @@
         </app-ordered-list>
 
         <div class="stacked-values" *ngIf="showStackable">
-          <h4>This setting stacks on top of the following <a class="underline text-tertiary hover:text-primary"
-              routerLink="/settings" [queryParams]="{setting: setting?.Key}">global setting</a>:</h4>
+          <h4>{{ 'This setting stacks on top of the following' | pmTranslate }} <a class="underline text-tertiary hover:text-primary"
+              routerLink="/settings" [queryParams]="{setting: setting?.Key}">{{ 'global setting' | pmTranslate }}</a>{{ ':' | pmTranslate }}</h4>
           <app-ordered-list class="w-full mt-4" fixedOrder="true" [ngModel]="setting?.GlobalDefault" [readonly]="true">
           </app-ordered-list>
         </div>
@@ -178,12 +177,11 @@
 
   <ng-template #lockTooltip>
     <ng-template [ngIf]="isLocked" [ngIfElse]="unlockedTooltip">
-      Inherited from <a [routerLink]="['/settings']" [queryParams]="{setting: setting?.Key}"
-        class="cursor-pointer hover:underline">Global Settings</a>
+       {{ 'Inherited from' | pmTranslate }} <a [routerLink]="['/settings']" [queryParams]="{setting: setting?.Key}"
+        class="cursor-pointer hover:underline">{{ 'Global Settings' | pmTranslate }}</a>
     </ng-template>
     <ng-template #unlockedTooltip>
-      App specific configuration
-    </ng-template>
+       {{ 'App specific configuration' | pmTranslate }} </ng-template>
   </ng-template>
 </div>
 
@@ -195,7 +193,7 @@
 
 <ng-template #helpTemplate>
   <div class="relative flex flex-col overflow-hidden max-w-1/3vw">
-    <fa-icon class="absolute top-0 right-0 mt-2 mr-2 opacity-50 cursor-pointer hover:opacity" icon="times"
+    <fa-icon class="absolute top-0 end-0 mt-2 me-2 opacity-50 cursor-pointer hover:opacity" icon="times"
       (click)="closeHelpDialog()"></fa-icon>
     <h1>{{ _setting?.Name }}</h1>
 

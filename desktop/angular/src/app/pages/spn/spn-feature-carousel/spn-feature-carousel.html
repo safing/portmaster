@@ -1,7 +1,7 @@
 <div class="flex flex-row items-center self-stretch gap-2">
   <svg (click)="showPrev()" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
     stroke="currentColor"
-    class="flex-shrink-0 w-8 h-8 text-opacity-50 cursor-pointer text-background hover:text-background">
+    class="carousel-arrow flex-shrink-0 w-8 h-8 text-opacity-50 cursor-pointer text-background hover:text-background">
     <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
   </svg>
 
@@ -9,13 +9,9 @@
     <sfng-tab>
       <section *sfngTabContent>
         <div>
-          <h1>Get
-            Multiple Identities for Each App</h1>
+          <h1>{{ 'Get Multiple Identities for Each App' | pmTranslate }}</h1>
           <span>
-            Automatically get a vast amount of identities (IP addresses). The SPN calculates an individual path for
-            every
-            connection through the privacy network. Spread your connections across the globe, without any effort.
-          </span>
+             {{ 'Automatically get a vast amount of identities (IP addresses). The SPN calculates an individual path for every connection through the privacy network. Spread your connections across the globe, without any effort.' | pmTranslate }} </span>
         </div>
         <img src="/assets/img/spn-feature-carousel/multiple-identities-for-each-app.png">
       </section>
@@ -38,12 +34,9 @@
     <sfng-tab>
       <section *sfngTabContent>
         <div>
-          <h1>Easily Adjust <span class="text-blue">Your Privacy</span></h1>
+          <h1>{{ 'Easily Adjust' | pmTranslate }} <span class="text-blue">{{ 'Your Privacy' | pmTranslate }}</span></h1>
           <span>
-            SPN just works and does the heavy lifting for you. But of course you can easily configure the settings, so
-            it fits your needs: Exclude certain apps and domains from the SPN. Or never exit in specific countries. And
-            so much more...
-          </span>
+             {{ 'SPN just works and does the heavy lifting for you. But of course you can easily configure the settings, so it fits your needs: Exclude certain apps and domains from the SPN. Or never exit in specific countries. And so much more...' | pmTranslate }} </span>
         </div>
         <img src="/assets/img/spn-feature-carousel/easily-control-your-privacy.png">
       </section>
@@ -52,11 +45,9 @@
     <sfng-tab>
       <section *sfngTabContent class="reverse">
         <div>
-          <h1>Built from Scratch, for <span class="text-blue">Your Privacy</span></h1>
+          <h1>{{ 'Built from Scratch, for' | pmTranslate }} <span class="text-blue">{{ 'Your Privacy' | pmTranslate }}</span></h1>
           <span>
-            SPN is built from the ground up. Privacy is cooked right into it. Inspired by Tor, it comes with onion
-            routing and state of the art encryption. Fully open source so all our claims can be validated.
-          </span>
+             {{ 'SPN is built from the ground up. Privacy is cooked right into it. Inspired by Tor, it comes with onion routing and state of the art encryption. Fully open source so all our claims can be validated.' | pmTranslate }} </span>
         </div>
         <img class="-top-16" src="/assets/img/spn-feature-carousel/built-from-the-ground-up.png">
       </section>
@@ -65,12 +56,9 @@
     <sfng-tab>
       <section *sfngTabContent>
         <div>
-          <h1>Bye Bye, VPNs</h1>
+          <h1>{{ 'Bye Bye, VPNs' | pmTranslate }}</h1>
           <span>
-            VPN technology was NOT built for user privacy, but for company security. Because of that, you can only trust
-            a VPN provider's policy - and many have been caught abusing user data. Honestly, the best way forward: just
-            stop paying for outdated technology.
-          </span>
+             {{ 'VPN technology was NOT built for user privacy, but for company security. Because of that, you can only trust a VPN provider\'s policy - and many have been caught abusing user data. Honestly, the best way forward: just stop paying for outdated technology.' | pmTranslate }} </span>
         </div>
         <img src="/assets/img/spn-feature-carousel/bye-bye-vpns.png">
       </section>
@@ -148,18 +136,17 @@
               <th></th>
               <th>
                 <a href="https://safing.io/blog/2022/09/06/spn-vs-vpns/?source=Portmaster">
-                  Most VPNs
-                  <br>
-                  <span class="text-xs underline text-blue">Read Comparison Blog</span>
+                   {{ 'Most VPNs' | pmTranslate }} <br>
+                  <span class="text-xs underline text-blue">{{ 'Read Comparison Blog' | pmTranslate }}</span>
                 </a>
               </th>
-              <th>SPN</th>
-              <th>Tor</th>
+              <th>{{ 'SPN' | pmTranslate }}</th>
+              <th>{{ 'Tor' | pmTranslate }}</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Multiple Identities (simultaneous)</td>
+              <td>{{ 'Multiple Identities (simultaneous)' | pmTranslate }}</td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplNo"></ng-container>
               </td>
@@ -183,7 +170,7 @@
               </td>
             </tr> -->
             <tr>
-              <td>Individual Apps Settings</td>
+              <td>{{ 'Individual Apps Settings' | pmTranslate }}</td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplNo"></ng-container>
               </td>
@@ -195,17 +182,17 @@
               </td>
             </tr>
             <tr>
-              <td>Easy Setup</td>
+              <td>{{ 'Easy Setup' | pmTranslate }}</td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplYes"></ng-container>
               </td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplYes"></ng-container>
               </td>
-              <td><strong>Browser Only</strong></td>
+              <td><strong>{{ 'Browser Only' | pmTranslate }}</strong></td>
             </tr>
             <tr>
-              <td>Availabilty</td>
+              <td>{{ 'Availabilty' | pmTranslate }}</td>
               <td>
                 <div class="flex flex-row items-center justify-center gap-2">
                   <ng-container *ngTemplateOutlet="windows"></ng-container>
@@ -230,7 +217,7 @@
               </td>
             </tr>
             <tr>
-              <td>Open Source</td>
+              <td>{{ 'Open Source' | pmTranslate }}</td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplNo"></ng-container>
               </td>
@@ -242,7 +229,7 @@
               </td>
             </tr>
             <tr>
-              <td>Built for Privacy</td>
+              <td>{{ 'Built for Privacy' | pmTranslate }}</td>
               <td>
                 <ng-container *ngTemplateOutlet="tmplNo"></ng-container>
               </td>
@@ -261,13 +248,13 @@
 
   <svg (click)="showNext()" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
     stroke="currentColor"
-    class="flex-shrink-0 w-8 h-8 text-opacity-50 cursor-pointer text-background hover:text-background">
+    class="carousel-arrow flex-shrink-0 w-8 h-8 text-opacity-50 cursor-pointer text-background hover:text-background">
     <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
   </svg>
 
 </div>
 
-<div class="absolute bottom-0 left-0 right-0 flex flex-row items-center justify-center gap-2">
+<div class="absolute bottom-0 start-0 end-0 flex flex-row items-center justify-center gap-2">
   <span *ngFor="let dot of carousel; let index=index"
     class="block w-3 h-3 transition-all duration-150 ease-in-out bg-opacity-50 rounded-full cursor-pointer bg-background"
     [class.bg-blue]="currentIndex === index" (click)="openTab(index)"></span>

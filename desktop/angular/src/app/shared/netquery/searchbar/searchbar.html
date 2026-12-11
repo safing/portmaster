@@ -1,13 +1,13 @@
 <div class="relative flex flex-row items-center bg-gray-300 rounded-sm" cdkOverlayOrigin>
-  <div class="absolute top-0 -mt-0.5 left-0 flex items-center p-2">
+  <div class="absolute top-0 -mt-0.5 start-0 flex items-center p-2">
     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-secondary" viewBox="0 0 20 20" fill="currentColor">
       <path fill-rule="evenodd"
         d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"
         clip-rule="evenodd" />
     </svg>
   </div>
-  <input [cdkTrapFocus]="false" [cdkTrapFocusAutoCapture]="true" class="w-full !pl-7 rounded-tr-sm" type="text"
-    [(ngModel)]="textSearch" placeholder="Search for connections, press ENTER to apply"
+  <input [cdkTrapFocus]="false" [cdkTrapFocusAutoCapture]="true" class="w-full !ps-7 rounded-tr-sm" type="text"
+    [(ngModel)]="textSearch" [attr.placeholder]="'Search for connections, press ENTER to apply' | pmTranslate"
     (keydown)="onSearchKeyDown($event)" (blur)="onFocusLost($event)" (ngModelChange)="onSearchModelChange($event)"
     #searchBar>
 </div>
@@ -26,7 +26,7 @@
       [sfngSuggestion]="{field: '_textsearch', values: []}" #suggestion="sfngNetquerySuggestion"
       class="flex flex-row justify-between w-full gap-2 px-2 py-1 rounded-sm cursor-pointer hover:bg-gray-400"
       [ngClass]="{'bg-gray-400': suggestion.active}">
-      <span class="text-secondary text-xxs">Full-Text Search: <span
+      <span class="text-secondary text-xxs">{{ 'Full-Text Search:' | pmTranslate }} <span
           class="text-xs text-primary">{{ textSearch }}</span></span>
     </li>
   </ul>
@@ -60,17 +60,13 @@
           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
         </path>
       </svg>
-      Loading suggestions ...
-    </div>
+       {{ 'Loading suggestions ...' | pmTranslate }} </div>
 
     <ng-container *ngIf="!suggestions?.length && !loading">
       <span>
-        There are no suggestions for your query. Press
-        <pre
-          class="inline-block px-0.5 font-mono uppercase bg-gray-500 bg-opacity-25 rounded-sm border border-gray-500 text-xxs">Enter</pre>
-        to
-        perform a full text search.
-      </span>
+         {{ 'There are no suggestions for your query. Press' | pmTranslate }} <pre
+          class="inline-block px-0.5 font-mono uppercase bg-gray-500 bg-opacity-25 rounded-sm border border-gray-500 text-xxs">{{ 'Enter' | pmTranslate }}</pre>
+         {{ 'to perform a full text search.' | pmTranslate }} </span>
     </ng-container>
   </div>
 </ng-template>

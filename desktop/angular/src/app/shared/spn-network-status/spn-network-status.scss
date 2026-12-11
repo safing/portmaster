@@ -32,7 +32,7 @@
     @apply bg-cards-primary;
 
     .title {
-      @apply mr-4;
+      @apply me-4;
     }
 
     span {
@@ -62,7 +62,7 @@
 
     fa-icon {
       position: absolute;
-      right: 1rem;
+      inset-inline-end: 1rem;
       top: 1rem;
       opacity: .8;
       cursor: pointer;

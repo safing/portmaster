@@ -8,7 +8,7 @@
 
 .scroll-container {
   overflow: auto;
-  margin-right: 1rem;
+  margin-inline-end: 1rem;
   display: flex;
   flex-direction: row;
   justify-content: center;
@@ -34,7 +34,7 @@
 .issue-list {
   width: 400px;
 
-  margin-left: 2rem;
+  margin-inline-start: 2rem;
 
   &,
   ul {
@@ -43,7 +43,7 @@
 
   .issue {
     @apply px-4;
-    @apply pr-8;
+    @apply pe-8;
     @apply py-4;
     @apply rounded;
     @apply bg-cards-secondary;
@@ -74,7 +74,7 @@
 
     fa-icon {
       position: absolute;
-      right: calc((2rem - 12px) / 2);
+      inset-inline-end: calc((2rem - 12px) / 2);
       top: calc(50% - 8px); // actually the half height is 6px but that looks off for the icon we're using
       opacity: .3;
     }
@@ -95,7 +95,7 @@ p.prologue {
     position: absolute;
     top: -1rem;
     background-color: var(--background);
-    @apply pr-8;
+    @apply pe-8;
   }
 }
 
@@ -112,7 +112,7 @@ button {
   opacity: .4;
 
   &:not(:last-child) {
-    @apply mr-1;
+    @apply me-1;
   }
 
   &:hover {
@@ -171,7 +171,7 @@ input[type="text"].title {
   @apply border;
   @apply border-cards-secondary;
   @apply bg-cards-secondary;
-  padding-right: 4.5rem; // copy button width
+  padding-inline-end: 4.5rem; // copy button width
 
   &:hover,
   &:active,
@@ -181,7 +181,7 @@ input[type="text"].title {
 }
 
 input[type="text"].title {
-  padding-left: 1rem;
+  padding-inline-start: 1rem;
 }
 
 section {
@@ -201,7 +201,7 @@ section {
   user-select: none;
   position: absolute;
   top: 1px;
-  right: 0px;
+  inset-inline-end: 0px;
   width: 4rem;
   height: 31px;
   display: flex;
@@ -243,7 +243,7 @@ section {
 
   .input-wrapper {
     padding-top: 2px;
-    @apply pr-2;
+    @apply pe-2;
   }
 }
 
