@@ -11,14 +11,14 @@
 
 <sfng-tab-group linkRouter="false" class="h-full">
   <!-- Tab that displays all nodes in that country -->
-  <sfng-tab id="pins" [attr.title]="'Nodes' | pmTranslate">
+  <sfng-tab id="pins" [title]="'Nodes' | pmTranslate">
     <spn-pin-list *sfngTabContent [pins]="pins" (pinHover)="pinHover.next($event)" (pinClick)="openPinDetails($event)"
       allowClick="true">
     </spn-pin-list>
   </sfng-tab>
 
   <!-- Tab that displays generale statistics about the country -->
-  <sfng-tab id="Statistics" [attr.title]="'Statistics' | pmTranslate">
+  <sfng-tab id="Statistics" [title]="'Statistics' | pmTranslate">
     <div *sfngTabContent class="flex flex-col gap-3">
       <table>
         <tr>
@@ -93,7 +93,7 @@
 
 
   <!-- Tab that displays all apps that exit in this country -->
-  <sfng-tab id="profiles" [attr.title]="'Apps' | pmTranslate">
+  <sfng-tab id="profiles" [title]="'Apps' | pmTranslate">
     <div *sfngTabContent>
       <span class="inline-block p-2 mb-2 text-tertiary">The following Apps have connections that are routed through the
         SPN and use an

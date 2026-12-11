@@ -58,3 +58,9 @@
   outline-width: 1px;
   outline-style: solid;
 }
+
+:host-context([dir="rtl"]) .ribbon__content {
+  -webkit-transform: rotate(-45deg);
+  -ms-transform: rotate(-45deg);
+  transform: rotate(-45deg);
+}

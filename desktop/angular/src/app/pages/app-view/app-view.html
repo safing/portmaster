@@ -56,7 +56,7 @@
             </ng-container>
             <ng-container *ngIf="!historyAvailableSince">
               <span class="text-opacity-75 text-primary"
-                [attr.sfng-tooltip]="'Network History feature is available in Portmaster Plus' | pmTranslate">{{ 'None' | pmTranslate }}</span>
+                [sfng-tooltip]="'Network History feature is available in Portmaster Plus' | pmTranslate">{{ 'None' | pmTranslate }}</span>
             </ng-container>
           </div>
         </div>
@@ -158,7 +158,7 @@
 
   <sfng-tab-group class="flex overflow-hidden flex-col flex-grow p-4 px-12 w-full">
     <!-- Connections -->
-    <sfng-tab id="connections" [attr.title]="'Connections' | pmTranslate">
+    <sfng-tab id="connections" [title]="'Connections' | pmTranslate">
       <div *sfngTabContent>
         <sfng-netquery-viewer [filters]="['allowed', 'as_owner', 'country', 'domain']"
           [mergeFilter]="{profile: appProfile.Source + '/' + appProfile.ID}">
@@ -166,7 +166,7 @@
       </div>
     </sfng-tab>
     <!-- App Settings -->
-    <sfng-tab id="settings" [attr.title]="'Settings' | pmTranslate">
+    <sfng-tab id="settings" [title]="'Settings' | pmTranslate">
       <div *sfngTabContent class="overflow-auto py-4" cdkScrollable>
 
         <div class="flex flex-row items-center pe-2 mb-4 space-x-4">
@@ -235,7 +235,7 @@
     </sfng-tab>
 
     <!-- Details -->
-    <sfng-tab id="details" [attr.title]="'Details' | pmTranslate" [warning]="displayWarning">
+    <sfng-tab id="details" [title]="'Details' | pmTranslate" [warning]="displayWarning">
       <div *sfngTabContent class="overflow-auto py-4 space-y-8" cdkScrollable>
 
         <div class="grid grid-cols-2 gap-4 text-primary text-xxs">
@@ -409,7 +409,7 @@
         </div>
       </div>
     </sfng-tab>
-    <sfng-tab id="insights" [attr.title]="'Insights' | pmTranslate">
+    <sfng-tab id="insights" [title]="'Insights' | pmTranslate">
       <div *sfngTabContent class="py-4 space-y-8 overflow-auto" cdkScrollable>
         <app-app-insights [profile]="appProfile"></app-app-insights>
       </div>

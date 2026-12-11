@@ -6,7 +6,7 @@
      {{ 'Get Pro' | pmTranslate }} </span>
 
   <sfng-select *ngIf="canUse && spnEnabled === true && exitRuleSetting"
-    [ngModel]="selectedExitRules" (ngModelChange)="updateExitRules($event)" [attr.placeholder]="'Custom' | pmTranslate"
+    [ngModel]="selectedExitRules" (ngModelChange)="updateExitRules($event)" [placeholder]="'Custom' | pmTranslate"
     class="">
     <sfng-select-item *sfngSelectValue="">
        {{ 'Automatic' | pmTranslate }} </sfng-select-item>
@@ -29,7 +29,7 @@
 
   <span *ngIf="canUse && spnEnabled === false"
     routerLink="/spn" class="cursor-pointer text-tertiary hover:underline"
-    [attr.sfng-tooltip]="'Enable SPN to start using.' | pmTranslate">
+    [sfng-tooltip]="'Enable SPN to start using.' | pmTranslate">
        {{ 'Disabled' | pmTranslate }} </span>
 
 </div>

@@ -44,16 +44,22 @@ export class LanguageService {
     }
     this.current = language;
     this.languageSubject.next(language);
+    let preferenceSaved = true;
     try {
       window.localStorage.setItem(this.storageKey, language);
     } catch (error) {
       // The choice still applies for this session if storage is unavailable.
+      preferenceSaved = false;
       console.warn('Could not save the UI language preference:', error);
     }
     this.applyDocumentLanguage();
-    if (typeof window !== 'undefined') {
-      window.location.reload();
+    if (preferenceSaved && typeof window !== 'undefined') {
+      this.reloadPage();
     }
+  }
+
+  private reloadPage(): void {
+    window.location.reload();
   }
 
   private readSavedLanguage(): UiLanguage {

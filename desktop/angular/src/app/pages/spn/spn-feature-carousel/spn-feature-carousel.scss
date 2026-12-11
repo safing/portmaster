@@ -60,3 +60,7 @@ section {
     }
   }
 }
+
+:host-context([dir="rtl"]) .carousel-arrow {
+  transform: scaleX(-1);
+}

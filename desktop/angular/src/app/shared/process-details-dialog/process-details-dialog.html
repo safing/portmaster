@@ -3,7 +3,7 @@
 </h1>
 
 <sfng-tab-group linkRouter="false" class="flex-grow">
-  <sfng-tab [attr.title]="'General' | pmTranslate">
+  <sfng-tab [title]="'General' | pmTranslate">
     <div *sfngTabContent>
       <table class="custom">
         <tbody>
@@ -97,7 +97,7 @@
     </div>
   </sfng-tab>
 
-  <sfng-tab [attr.title]="'Environment' | pmTranslate">
+  <sfng-tab [title]="'Environment' | pmTranslate">
     <div *sfngTabContent>
       <div *ngIf="!(process.Env | keyvalue)?.length" class="p-2 text-xs text-center">
         <span class="text-secondary">{{ 'This process does not have any environment variables.' | pmTranslate }}</span>

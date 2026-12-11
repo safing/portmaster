@@ -266,7 +266,7 @@ markdown {
 
   blockquote {
     padding: 0 1rem;
-    border-inset-inline-start: .25rem solid #dfe2e5;
+    border-inline-start: .25rem solid #dfe2e5;
   }
 
   blockquote>:first-child {
@@ -393,11 +393,11 @@ markdown {
   }
 
   img[align=right] {
-    padding-inline-start: 20px;
+    padding-left: 20px;
   }
 
   img[align=left] {
-    padding-inline-end: 20px;
+    padding-right: 20px;
   }
 
   code {

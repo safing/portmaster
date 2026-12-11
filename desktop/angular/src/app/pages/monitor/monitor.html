@@ -15,7 +15,7 @@
       <ng-container *ngIf="(history | async) as data; else: noHistory">
         <ng-container *ngIf="!!data">
           <span>
-            Network history data available as of {{ data.first | date }}. ({{ data.count }} connections)
+            {{ 'Network history data available as of' | pmTranslate }} {{ data.first | date }}. ({{ data.count }} {{ 'connections' | pmTranslate }})
           </span>
           <a class="text-xs underline cursor-pointer text-primary" (click)="clearHistoryData()">{{ 'Clear' | pmTranslate }}</a>
         </ng-container>

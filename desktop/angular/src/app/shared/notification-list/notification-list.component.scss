@@ -184,3 +184,7 @@ app-loading {
   position: relative;
   top: 5px;
 }
+
+:host-context([dir="rtl"]) .row .preview:hover .buttons {
+  transform: translateX(100%);
+}

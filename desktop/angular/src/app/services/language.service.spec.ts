@@ -26,6 +26,20 @@ describe('LanguageService', () => {
     expect(document.documentElement.dir).toBe('ltr');
   });
 
+  it('keeps the in-session choice and skips reload when localStorage is unavailable', () => {
+    const service = TestBed.inject(LanguageService);
+    const reloadPage = spyOn<any>(service, 'reloadPage');
+    spyOn(window.localStorage, 'setItem').and.throwError('storage disabled');
+    spyOn(console, 'warn');
+
+    service.setLanguage('ar');
+
+    expect(service.language).toBe('ar');
+    expect(document.documentElement.lang).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
   it('restores Arabic, applies RTL metadata, and returns localized phrases', () => {
     localStorage.setItem(storageKey, 'ar');
     const service = TestBed.inject(LanguageService);

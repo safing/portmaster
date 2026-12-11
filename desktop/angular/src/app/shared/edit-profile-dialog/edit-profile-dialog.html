@@ -10,7 +10,7 @@
 
 <form #profileForm="ngForm">
   <sfng-tab-group customHeader="false" linkRouter="false">
-    <sfng-tab [attr.title]="'General' | pmTranslate">
+    <sfng-tab [title]="'General' | pmTranslate">
       <div *sfngTabContent class="tab-content">
         <span class="py-2 text-secondary">
            {{ 'Configure basic profile information like the profile name, it\'s description and optionally the profile icon.' | pmTranslate }} </span>
@@ -89,7 +89,7 @@
       </div>
     </sfng-tab>
 
-    <sfng-tab [attr.title]="'Process Matching' | pmTranslate">
+    <sfng-tab [title]="'Process Matching' | pmTranslate">
       <div *sfngTabContent class="flex flex-col tab-content text-xxs">
         <span class="text-xs text-secondary"
           >{{ 'This profile will be applied to processes that match one of the following fingerprints:' | pmTranslate }}</span
@@ -121,18 +121,18 @@
               [ngModelOptions]="{standalone: true}"
             >
               <sfng-select-item
-                *sfngSelectValue="fingerPrintTypes.Tag; label: 'Tag'"
+                *sfngSelectValue="fingerPrintTypes.Tag; label: ('Tag' | pmTranslate)"
               >
                  {{ 'Tag' | pmTranslate }} <sfng-tipup key="process-tags"></sfng-tipup>
               </sfng-select-item>
               <sfng-select-item
-                *sfngSelectValue="fingerPrintTypes.Cmdline; label: 'Command Line'"
+                *sfngSelectValue="fingerPrintTypes.Cmdline; label: ('Command Line' | pmTranslate)"
                 >{{ 'Command Line' | pmTranslate }} </sfng-select-item>
               <sfng-select-item
-                *sfngSelectValue="fingerPrintTypes.Env; label: 'Environment'"
+                *sfngSelectValue="fingerPrintTypes.Env; label: ('Environment' | pmTranslate)"
                 >{{ 'Environment' | pmTranslate }} </sfng-select-item>
               <sfng-select-item
-                *sfngSelectValue="fingerPrintTypes.Path; label: 'Path'"
+                *sfngSelectValue="fingerPrintTypes.Path; label: ('Path' | pmTranslate)"
                 >{{ 'Path' | pmTranslate }}</sfng-select-item
               >
             </sfng-select>
@@ -140,14 +140,14 @@
             <input
               type="text"
               [(ngModel)]="fp.Key"
-              [attr.placeholder]="'Key' | pmTranslate"
+              [placeholder]="'Key' | pmTranslate"
               [ngModelOptions]="{standalone: true}"
               *ngIf="fp.Type === 'env'"
             />
 
             <sfng-select
               [(ngModel)]="fp.Key"
-              [attr.placeholder]="'Key' | pmTranslate"
+              [placeholder]="'Key' | pmTranslate"
               [ngModelOptions]="{standalone: true}"
               *ngIf="fp.Type === 'tag'"
             >
@@ -207,7 +207,7 @@
       </div>
     </sfng-tab>
 
-    <sfng-tab [attr.title]="'Copy Settings' | pmTranslate">
+    <sfng-tab [title]="'Copy Settings' | pmTranslate">
       <div *sfngTabContent class="flex flex-col gap-2 tab-content">
         <div class="flex flex-row gap-2 items-center p-2 bg-gray-200">
           <span class="text-secondary"

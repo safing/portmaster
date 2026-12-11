@@ -14,7 +14,7 @@
 
   <span *ngIf="canUse && spnDisabled === true"
     routerLink="/spn" class="cursor-pointer text-tertiary hover:underline"
-    [attr.sfng-tooltip]="'Enable SPN to start using.' | pmTranslate">
+    [sfng-tooltip]="'Enable SPN to start using.' | pmTranslate">
        {{ 'Disabled' | pmTranslate }} </span>
 
   <ng-template *ngIf="canUse && spnDisabled === null">

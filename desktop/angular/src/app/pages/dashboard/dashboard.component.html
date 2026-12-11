@@ -30,13 +30,14 @@
         </span>
 
         <span class="font-light text-secondary" *ngIf="!profile?.subscription?.next_billing_date">
-           {{ 'and ends' | pmTranslate }} <ng-container *ngIf="profile?.subscription?.ends_at; else: endsNever">
+           <ng-container *ngIf="profile?.subscription?.ends_at; else: endsNever">
+            {{ 'and ends' | pmTranslate }}
              {{ 'in' | pmTranslate }} <span class="font-normal text-primary">
               {{ profile?.subscription?.ends_at! | timeAgo }}
             </span>
           </ng-container>
           <ng-template #endsNever>
-             {{ 'never' | pmTranslate }} </ng-template>
+             {{ 'and never ends' | pmTranslate }} </ng-template>
         </span>
         <span class="font-light text-secondary" *ngIf="!!profile?.subscription?.next_billing_date">
            {{ 'and auto-renews in' | pmTranslate }} <span class="font-normal text-primary">

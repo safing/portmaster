@@ -1,12 +1,12 @@
 <div *ngFor="let cat of values; trackBy: trackValue" class="flex flex-row items-center justify-start gap-1">
   <ng-container *ngFor="let val of cat.values; let index=index">
     <div class="flex flex-row gap-1 justify-between items-center ps-3 py-0.5 pe-0.5 bg-gray-500 rounded-full text-xxs">
-      <span class="flex flex-row items-center" [sfng-tooltip]="val.Value">
+      <span class="flex flex-row items-center gap-1" [sfng-tooltip]="val.Value">
         <span class="text-secondary">
           {{labels[cat.key] || cat.key}}:
         </span>
 
-        <span class="inline-block ms-1 overflow-hidden overflow-ellipsis whitespace-nowrap text-primary"
+        <span class="inline-block overflow-hidden overflow-ellipsis whitespace-nowrap text-primary"
           style="direction: rtl" [ngStyle]="{maxWidth: maxTagWidth}">
           <span style="direction: ltr; unicode-bidi: bidi-override;">
             {{ val.Name || (val.Value === '' ? 'N/A' : val) }}

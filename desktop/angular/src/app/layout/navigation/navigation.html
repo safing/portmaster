@@ -89,7 +89,7 @@
 
 <div class="nav-list">
   <!-- Network Activity -->
-  <div [attr.sfng-tooltip]="'Network Activity' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
+  <div [sfng-tooltip]="'Network Activity' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
     routerLink="monitor" class="link" sfngTipUpTrigger="navMonitor" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="monitor">
       <g fill="none">
@@ -113,7 +113,7 @@
   </div>
 
   <!-- SPN -->
-  <div [attr.sfng-tooltip]="'Safing Privacy Network' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right"
+  <div [sfng-tooltip]="'Safing Privacy Network' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right"
     routerLinkActive="active" routerLink="spn" class="link" sfngTipUpTrigger="navMap" sfngTipUpPassive>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="spn" stroke="currentColor">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -126,7 +126,7 @@
   </div>
 
   <!-- Global Settings -->
-  <div [attr.sfng-tooltip]="'Global Settings' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
+  <div [sfng-tooltip]="'Global Settings' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLinkActive="active"
     routerLink="settings" class="link" sfngTipUpTrigger="navSettings" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="settings">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -140,7 +140,7 @@
 
   <div class="w-full border-t border-gray-400"></div>
 
-  <div [attr.sfng-tooltip]="'Get Help' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLink="support"
+  <div [sfng-tooltip]="'Get Help' | pmTranslate" sfngTooltipDelay="1000" snfgTooltipPosition="right" routerLink="support"
     routerLinkActive="active" class="link" sfngTipUpTrigger="navSupport" sfngTipUpPassive>
     <svg viewBox="0 0 24 24" class="help">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
@@ -153,7 +153,7 @@
   </div>
 </div>
 <div class="nav-lower-list">
-  <div class="relative link" sfngTipUpTrigger="navTools" sfngTipUpPassive [attr.sfng-tooltip]="'Version and Tools' | pmTranslate"
+  <div class="relative link" sfngTipUpTrigger="navTools" sfngTipUpPassive [sfng-tooltip]="'Version and Tools' | pmTranslate"
     sfngTooltipDelay="1000" snfgTooltipPosition="right" (click)="settingsMenu.dropdown.toggle(settingsMenuTrigger)"
     cdkOverlayOrigin #settingsMenuTrigger="cdkOverlayOrigin" [class.active]="settingsMenu.dropdown.isOpen">
 
@@ -214,7 +214,7 @@
   </app-menu>
 
   <!-- Pause Menu -->
-  <div sfngTipUpTrigger="navPause" sfngTipUpPassive [attr.sfng-tooltip]="'Pause and Resume' | pmTranslate" sfngTooltipDelay="1000"
+  <div sfngTipUpTrigger="navPause" sfngTipUpPassive [sfng-tooltip]="'Pause and Resume' | pmTranslate" sfngTooltipDelay="1000"
     snfgTooltipPosition="right" class="link" (click)="pauseMenu.dropdown.toggle(pauseMenuTrigger)" cdkOverlayOrigin
     #pauseMenuTrigger="cdkOverlayOrigin" [class.active]="pauseMenu.dropdown.isOpen">
 
@@ -253,7 +253,7 @@
   </app-menu>
 
   <!-- Power Menu -->
-  <div sfngTipUpTrigger="navPower" sfngTipUpPassive [attr.sfng-tooltip]="'Shutdown and Restart' | pmTranslate" sfngTooltipDelay="1000"
+  <div sfngTipUpTrigger="navPower" sfngTipUpPassive [sfng-tooltip]="'Shutdown and Restart' | pmTranslate" sfngTooltipDelay="1000"
     snfgTooltipPosition="right" class="link" (click)="powerMenu.dropdown.toggle(powerMenuTrigger)" cdkOverlayOrigin
     #powerMenuTrigger="cdkOverlayOrigin" [class.active]="powerMenu.dropdown.isOpen">
 

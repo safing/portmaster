@@ -11,7 +11,7 @@
 
   <span *ngIf="splitTunModuleEnabled === false"
     routerLink="/settings" [queryParams]="{setting: 'splittun/enable'}" class="cursor-pointer text-tertiary hover:underline"
-    [attr.sfng-tooltip]="'Enable Split Tunneling to use.' | pmTranslate">
+    [sfng-tooltip]="'Enable Split Tunneling to use.' | pmTranslate">
        {{ 'Disabled' | pmTranslate }} </span>
 
   <ng-template *ngIf="splitTunModuleEnabled === null">

@@ -26,7 +26,7 @@
 </div>
 
 <sfng-tab-group *ngIf="pin as pin" linkRouter="false">
-  <sfng-tab id="details" [attr.title]="'Details' | pmTranslate">
+  <sfng-tab id="details" [title]="'Details' | pmTranslate">
     <table *sfngTabContent class="custom">
       <tr>
         <td class="p-2 font-thin">{{ 'ID' | pmTranslate }}</td>
@@ -113,13 +113,13 @@
     </table>
   </sfng-tab>
 
-  <sfng-tab id="routeHome" [attr.title]="'Route' | pmTranslate" *ngIf="!!pin.pin.Route">
+  <sfng-tab id="routeHome" [title]="'Route' | pmTranslate" *ngIf="!!pin.pin.Route">
     <div *sfngTabContent>
       <sfng-spn-pin-route [route]="pin.pin.Route"></sfng-spn-pin-route>
     </div>
   </sfng-tab>
 
-  <sfng-tab id="connectedHubs" [attr.title]="'Connected Nodes' | pmTranslate">
+  <sfng-tab id="connectedHubs" [title]="'Connected Nodes' | pmTranslate">
     <spn-pin-list *sfngTabContent [pins]="connectedPins" allowHover="false" allowClick="false"></spn-pin-list>
   </sfng-tab>
 
