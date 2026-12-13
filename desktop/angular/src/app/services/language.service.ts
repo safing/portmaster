@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { NzI18nService, ar_EG, en_GB } from 'ng-zorro-antd/i18n';
 import { BehaviorSubject } from 'rxjs';
 import { AR_TRANSLATIONS } from '../../i18n/ar';
 
@@ -16,7 +17,7 @@ export class LanguageService {
   private readonly languageSubject = new BehaviorSubject<UiLanguage>(this.current);
   readonly language$ = this.languageSubject.asObservable();
 
-  constructor() {
+  constructor(private readonly nzI18nService: NzI18nService) {
     this.applyDocumentLanguage();
   }
 
@@ -53,6 +54,9 @@ export class LanguageService {
       console.warn('Could not save the UI language preference:', error);
     }
     this.applyDocumentLanguage();
+    if (!preferenceSaved) {
+      this.nzI18nService.setLocale(language === 'ar' ? ar_EG : en_GB);
+    }
     if (preferenceSaved && typeof window !== 'undefined') {
       this.reloadPage();
     }

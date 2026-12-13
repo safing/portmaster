@@ -63,7 +63,7 @@
     [icon]="conn.direction === 'inbound' ? 'arrow-down' : 'arrow-up'">
   </fa-icon>
 
-  <span *ngIf="conn.type === 'ip'; else dnsRequest" sfngAddToFilter="remote_ip" [sfngAddToFilterValue]="conn.remote_ip">
+  <span *ngIf="conn.type === 'ip'; else dnsRequest" dir="ltr" sfngAddToFilter="remote_ip" [sfngAddToFilterValue]="conn.remote_ip">
     {{ conn.remote_ip }} <span *ngIf="conn.remote_port" class="text-secondary">:{{ conn.remote_port }}</span>
   </span>
   <ng-template #dnsRequest>
