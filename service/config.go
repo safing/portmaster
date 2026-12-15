@@ -8,6 +8,7 @@ import (
 	"runtime"
 
 	"github.com/safing/jess"
+	"github.com/safing/portmaster/base/info"
 	"github.com/safing/portmaster/base/log"
 	"github.com/safing/portmaster/service/configure"
 	"github.com/safing/portmaster/service/updates"
@@ -126,20 +127,22 @@ func getCurrentBinaryFolder() (string, error) {
 func MakeUpdateConfigs(svcCfg *ServiceConfig) (binaryUpdateConfig, intelUpdateConfig *updates.Config, err error) {
 	switch runtime.GOOS {
 	case "windows":
+		updateUninstallVersion := info.GetInfo().Name == "Portmaster"
 		binaryUpdateConfig = &updates.Config{
-			Name:              configure.DefaultBinaryIndexName,
-			Directory:         svcCfg.BinDir,
-			DownloadDirectory: filepath.Join(svcCfg.DataDir, "download_binaries"),
-			PurgeDirectory:    filepath.Join(svcCfg.BinDir, "upgrade_obsolete_binaries"),
-			Ignore:            []string{"uninstall.exe"}, // "databases", "intel" and "config.json" not needed here since they are not in the bin dir.
-			IndexURLs:         svcCfg.BinariesIndexURLs,  // May be changed by config during instance startup.
-			IndexFile:         "index.json",
-			Verify:            svcCfg.VerifyBinaryUpdates,
-			AutoCheck:         true, // May be changed by config during instance startup.
-			AutoDownload:      false,
-			AutoApply:         false,
-			NeedsRestart:      true,
-			Notify:            true,
+			Name:                          configure.DefaultBinaryIndexName,
+			Directory:                     svcCfg.BinDir,
+			DownloadDirectory:             filepath.Join(svcCfg.DataDir, "download_binaries"),
+			PurgeDirectory:                filepath.Join(svcCfg.BinDir, "upgrade_obsolete_binaries"),
+			Ignore:                        []string{"uninstall.exe"}, // "databases", "intel" and "config.json" not needed here since they are not in the bin dir.
+			IndexURLs:                     svcCfg.BinariesIndexURLs,  // May be changed by config during instance startup.
+			IndexFile:                     "index.json",
+			Verify:                        svcCfg.VerifyBinaryUpdates,
+			AutoCheck:                     true, // May be changed by config during instance startup.
+			AutoDownload:                  false,
+			AutoApply:                     false,
+			NeedsRestart:                  true,
+			Notify:                        true,
+			UpdateWindowsUninstallVersion: updateUninstallVersion,
 		}
 		intelUpdateConfig = &updates.Config{
 			Name:              configure.DefaultIntelIndexName,

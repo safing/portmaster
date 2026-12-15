@@ -103,6 +103,10 @@ type Config struct {
 	// Notify defines whether the user shall be informed about events via notifications.
 	// If enabled, disables automatic restart after upgrade.
 	Notify bool
+	// UpdateWindowsUninstallVersion defines whether the DisplayVersion of
+	// existing per-machine Portmaster uninstall entries should be updated after
+	// a successful upgrade.
+	UpdateWindowsUninstallVersion bool
 
 	// list of shell commands needed to run after the upgrade (if any)
 	PostUpgradeCommands []UpdateCommandConfig
@@ -157,6 +161,8 @@ type Updater struct {
 	index     *Index
 	indexLock sync.Mutex
 
+	uninstallVersionWriter func(string) error
+
 	updateCheckWorkerMgr *mgr.WorkerMgr
 	upgradeWorkerMgr     *mgr.WorkerMgr
 
@@ -183,6 +189,8 @@ func New(instance instance, name string, cfg Config) (*Updater, error) {
 
 		isUpdateRunning: abool.NewBool(false),
 		started:         abool.NewBool(false),
+
+		uninstallVersionWriter: setWindowsUninstallVersion,
 
 		instance: instance,
 	}
