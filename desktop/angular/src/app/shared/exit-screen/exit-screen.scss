@@ -31,7 +31,7 @@ caption {
   .close-icon {
     position: absolute;
     top     : 1rem;
-    right   : 1rem;
+    inset-inline-end   : 1rem;
     opacity : .7;
     cursor  : pointer;
 
@@ -60,7 +60,7 @@ caption {
       align-items: center;
 
       label {
-        margin-left: .5rem;
+        margin-inline-start: .5rem;
         user-select: none;
       }
     }

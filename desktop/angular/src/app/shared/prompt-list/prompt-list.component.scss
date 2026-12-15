@@ -26,7 +26,7 @@ app-icon {
     @apply px-2;
     display: flex;
     align-items: center;
-    margin-left: 4px;
+    margin-inline-start: 4px;
     height: 2rem;
 
     .app-name {
@@ -37,7 +37,7 @@ app-icon {
     }
 
     span.prompt-count {
-      @apply mr-1;
+      @apply me-1;
       font-size: 0.6rem;
       font-weight: 600;
       color: #cacaca;
@@ -66,7 +66,7 @@ app-menu-item.item-seperator {
   display: flex;
 
   .border {
-    margin-left: calc(0.5rem + 9px);
+    margin-inline-start: calc(0.5rem + 9px);
     width: 0.5rem;
     border-left-width: 2px;
     border-bottom-width: 2px;
@@ -82,13 +82,13 @@ app-menu-item.item-seperator {
   .prompt-container {
     flex-grow: 1;
     flex-direction: column;
-    padding-left: 0.6rem;
-    padding-right: 0.5rem;
+    padding-inline-start: 0.6rem;
+    padding-inline-end: 0.5rem;
     padding-top: 0.4rem;
     padding-bottom: 1rem;
 
     .prompt {
-      padding-left: 0.75rem;
+      padding-inline-start: 0.75rem;
       margin-bottom: 4px;
       background-color: #292929;
       height: auto;
@@ -115,8 +115,8 @@ app-menu-item.item-seperator {
         font-weight: 500;
         padding-top: 0.6rem;
         padding-bottom: 0.6rem;
-        padding-left: 2px;
-        padding-right: 9px;
+        padding-inline-start: 2px;
+        padding-inline-end: 9px;
         color: #cacaca;
 
         .subdomain {
@@ -133,7 +133,7 @@ app-menu-item.item-seperator {
         opacity: 0;
         transition: all .05s ease-in-out;
         position: absolute;
-        right: 0;
+        inset-inline-end: 0;
         background-color: #292929;
 
         button {
@@ -141,16 +141,16 @@ app-menu-item.item-seperator {
           @apply bg-transparent;
           font-size: 0.6rem;
           background-color: #3a3a3a;
-          padding-left: 1.25rem;
-          padding-right: 1.25rem;
+          padding-inline-start: 1.25rem;
+          padding-inline-end: 1.25rem;
           text-transform: capitalize;
           border-radius: 0;
           font-weight: 500;
           outline: none;
           color: hsla(0, 0%, 100%, 0.548);
 
-          padding-left: 1.25rem;
-          padding-right: 1.25rem;
+          padding-inline-start: 1.25rem;
+          padding-inline-end: 1.25rem;
           text-transform: capitalize;
           border-radius: 0;
           font-weight: 500;
@@ -165,7 +165,7 @@ app-menu-item.item-seperator {
           &:last-of-type {
             background: transparent;
             color: hsla(0, 0%, 100%, 0.562);
-            @apply ml-1;
+            @apply ms-1;
             transition: all cubic-bezier(0.175, 0.885, 0.32, 1.275) .2s;
 
             &:hover {

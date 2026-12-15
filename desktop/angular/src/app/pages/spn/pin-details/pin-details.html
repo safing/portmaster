@@ -3,14 +3,13 @@
   {{ pin?.pin?.Name || 'N/A' }}
   <span class="flex-grow"></span>
   <svg *ngIf="!!dialogRef" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-    stroke-width="2" class="w-4 h-4 ml-2 opacity-75 cursor-pointer hover:opacity-100" (click)="dialogRef.close()">
+    stroke-width="2" class="w-4 h-4 ms-2 opacity-75 cursor-pointer hover:opacity-100" (click)="dialogRef.close()">
     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
   </svg>
 </h1>
 
 <span class="text-sm inline-block mt-.5 mb-2 font-thin" *ngIf="pin as pin">
-  This SPN Node is run by
-  <svg sfng-tooltip="Verified operator: {{pin.pin.VerifiedOwner}}" *ngIf="!!pin.pin.VerifiedOwner"
+   {{ 'This SPN Node is run by' | pmTranslate }} <svg sfng-tooltip="Verified operator: {{pin.pin.VerifiedOwner}}" *ngIf="!!pin.pin.VerifiedOwner"
     xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
     class="inline-block w-4 h-4 mx-1 -mt-1 text-green-300">
     <path stroke-linecap="round" stroke-linejoin="round"
@@ -20,31 +19,31 @@
 </span>
 
 <div *ngIf="pin?.isOffline" class="text-sm mt-.5 mb-2 font-thin text-red-300">
-  Node is Offline
+   {{ 'Node is Offline' | pmTranslate }}
 </div>
 <div *ngIf="pin?.hasIssues && !pin?.isOffline" class="text-sm mt-.5 mb-2 font-thin text-yellow-300">
-  Node has Issues
+   {{ 'Node has Issues' | pmTranslate }}
 </div>
 
 <sfng-tab-group *ngIf="pin as pin" linkRouter="false">
-  <sfng-tab id="details" title="Details">
+  <sfng-tab id="details" [title]="'Details' | pmTranslate">
     <table *sfngTabContent class="custom">
       <tr>
-        <td class="p-2 font-thin">ID</td>
+        <td class="p-2 font-thin">{{ 'ID' | pmTranslate }}</td>
         <td>{{ pin.pin.ID }}</td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">Verified Owner</td>
+        <td class="p-2 font-thin">{{ 'Verified Owner' | pmTranslate }}</td>
         <td>
           <pre>{{ pin.pin.VerifiedOwner }}</pre>
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">First Seen</td>
+        <td class="p-2 font-thin">{{ 'First Seen' | pmTranslate }}</td>
         <td>{{ pin.pin.FirstSeen | date:'medium' }}</td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">IPv4</td>
+        <td class="p-2 font-thin">{{ 'IPv4' | pmTranslate }}</td>
         <td *ngIf="pin.pin.EntityV4 as entity">
           <div class="flex flex-col gap-1">
             <span class="text-primary">
@@ -59,7 +58,7 @@
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">IPv6</td>
+        <td class="p-2 font-thin">{{ 'IPv6' | pmTranslate }}</td>
         <td *ngIf="pin.pin.EntityV6 as entity">
           <div class="flex flex-col gap-1">
             <span class="text-primary">
@@ -74,25 +73,25 @@
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">States</td>
+        <td class="p-2 font-thin">{{ 'States' | pmTranslate }}</td>
         <td>
           <pre>{{ pin.pin.States.join(", ") }}</pre>
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">SessionActive</td>
+        <td class="p-2 font-thin">{{ 'SessionActive' | pmTranslate }}</td>
         <td>
           <pre>{{ pin.pin.SessionActive }}</pre>
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">HopDistance</td>
+        <td class="p-2 font-thin">{{ 'HopDistance' | pmTranslate }}</td>
         <td>
           <pre>{{ pin.pin.HopDistance }}</pre>
         </td>
       </tr>
       <tr>
-        <td class="p-2 font-thin">Exit Connections</td>
+        <td class="p-2 font-thin">{{ 'Exit Connections' | pmTranslate }}</td>
         <td>
           <div class="flex flex-row items-center gap-2 cursor-pointer" [routerLink]="['/monitor']"
             [queryParams]="{q: 'exit_node:' + pin.pin.ID}" (click)="dialogRef?.close()">
@@ -114,13 +113,13 @@
     </table>
   </sfng-tab>
 
-  <sfng-tab id="routeHome" title="Route" *ngIf="!!pin.pin.Route">
+  <sfng-tab id="routeHome" [title]="'Route' | pmTranslate" *ngIf="!!pin.pin.Route">
     <div *sfngTabContent>
       <sfng-spn-pin-route [route]="pin.pin.Route"></sfng-spn-pin-route>
     </div>
   </sfng-tab>
 
-  <sfng-tab id="connectedHubs" title="Connected Nodes">
+  <sfng-tab id="connectedHubs" [title]="'Connected Nodes' | pmTranslate">
     <spn-pin-list *sfngTabContent [pins]="connectedPins" allowHover="false" allowClick="false"></spn-pin-list>
   </sfng-tab>
 

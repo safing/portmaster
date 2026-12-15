@@ -50,7 +50,18 @@ export class SfngTabComponent implements ListKeyManagerOption {
 
   /** The title for the tab as displayed in the tab group header. */
   @Input()
-  title = '';
+  set title(value: string) {
+    if (this._title !== value) {
+      this._title = value ?? '';
+      this.titleChange.emit();
+    }
+  }
+  get title() { return this._title }
+  private _title = '';
+
+  /** Emits when the title input changes so an OnPush tab group can refresh its header. */
+  @Output()
+  titleChange = new EventEmitter<void>();
 
   /** The key for the tip up in the tab group header. */
   @Input()

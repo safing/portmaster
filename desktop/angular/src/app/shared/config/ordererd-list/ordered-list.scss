@@ -12,7 +12,7 @@
     cursor: pointer;
     @apply text-tertiary;
     @apply text-lg;
-    @apply mr-2;
+    @apply me-2;
   }
 
   app-ordered-list-item {
@@ -21,9 +21,9 @@
 }
 
 .cdk-drag-placeholder {
-  left: -4px;
+  inset-inline-start: -4px;
   padding: 1px;
-  padding-left: 4px;
+  padding-inline-start: 4px;
 }
 
 // TODO(ppacher9): move this transition to a mixin
@@ -32,14 +32,14 @@
 }
 
 .cdk-drag-preview {
-  left: -4px;
+  inset-inline-start: -4px;
   padding: 1px;
-  padding-left: 4px;
+  padding-inline-start: 4px;
 }
 
 .button-list {
   @apply mt-2;
-  @apply ml-8;
+  @apply ms-8;
 }
 
 .new-entry {

@@ -9,6 +9,7 @@ import { ActionIndicatorService } from 'src/app/shared/action-indicator';
 import { fadeInAnimation, fadeOutAnimation } from 'src/app/shared/animations';
 import { ExitService } from 'src/app/shared/exit-screen';
 import { TauriIntegrationService } from 'src/app/integration/taur-app';
+import { LanguageService, UiLanguage } from 'src/app/services/language.service';
 
 @Component({
   selector: 'app-navigation',
@@ -23,6 +24,12 @@ import { TauriIntegrationService } from 'src/app/integration/taur-app';
 })
 export class NavigationComponent implements OnInit {
   private readonly integration = inject(INTEGRATION_SERVICE);
+  readonly languageService = inject(LanguageService);
+
+  setUiLanguage(language: UiLanguage): void {
+    this.languageService.setLanguage(language);
+    this.cdr.markForCheck();
+  }
 
   /** Emits the current portapi connection state on changes. */
   readonly connected$ = this.portapi.connected$;
@@ -34,7 +41,7 @@ export class NavigationComponent implements OnInit {
   hasNewNotifications = false;
 
   /** The color to use for the notifcation-available hint (dot) */
-  notificationColor: string = 'text-green-300';
+  notificationColor = 'text-green-300';
 
   pauseState: ControlPauseStateData | null = null;
   get isPaused(): boolean { return this.pauseState?.Interception===true || this.pauseState?.SPN===true; }

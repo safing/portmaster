@@ -6,6 +6,7 @@ import { ConnectionPrompt, NotificationType, NotificationsService } from "../ser
 import { SfngAppIconModule } from "../shared/app-icon";
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { CountryFlagModule } from "../shared/country-flag";
+import { CommonPipesModule } from "../shared/pipes";
 
 interface Prompt {
   prompts: ConnectionPrompt[];
@@ -19,7 +20,8 @@ interface Prompt {
   imports: [
     CommonModule,
     SfngAppIconModule,
-    CountryFlagModule
+    CountryFlagModule,
+    CommonPipesModule
   ]
 })
 export class PromptEntryPointComponent implements OnInit {

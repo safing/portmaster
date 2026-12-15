@@ -4,6 +4,7 @@ import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable, InjectionToken, Injector, isDevMode } from '@angular/core';
 import { interval, PartialObserver, Subject } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
+import { LanguageService } from '../../services/language.service';
 import { IndicatorComponent } from './indicator';
 
 export interface ActionIndicator {
@@ -44,6 +45,7 @@ export class ActionIndicatorService {
   constructor(
     private _injector: Injector,
     private overlay: Overlay,
+    private language: LanguageService,
   ) { }
 
   /**
@@ -109,18 +111,26 @@ export class ActionIndicatorService {
       await this._activeIndicatorRef.onClose.toPromise();
     }
 
+    const position = this.overlay.position()
+      .global()
+      .bottom('2rem');
+    if (this.language.isArabic) {
+      position.right('5rem');
+    } else {
+      position.left('5rem');
+    }
     const cfg = new OverlayConfig({
-      scrollStrategy: this.overlay
-        .scrollStrategies.noop(),
-      positionStrategy: this.overlay
-        .position()
-        .global()
-        .bottom('2rem')
-        .left('5rem'),
+      scrollStrategy: this.overlay.scrollStrategies.noop(),
+      positionStrategy: position,
     });
     const overlayRef = this.overlay.create(cfg);
 
-    const ref = new ActionIndicatorRef(msg, overlayRef);
+    const localizedMessage: ActionIndicator = {
+      ...msg,
+      title: this.language.translate(msg.title),
+      message: this.language.translate(msg.message),
+    };
+    const ref = new ActionIndicatorRef(localizedMessage, overlayRef);
     ref.onClose.pipe(take(1)).subscribe(() => {
       if (ref === this._activeIndicatorRef) {
         this._activeIndicatorRef = null;

@@ -46,7 +46,7 @@ section {
     }
 
     tr>td:first-of-type {
-      @apply text-left p-2 font-semibold text-base whitespace-nowrap;
+      @apply text-start p-2 font-semibold text-base whitespace-nowrap;
     }
   }
 }
@@ -59,4 +59,8 @@ section {
       }
     }
   }
+}
+
+:host-context([dir="rtl"]) .carousel-arrow {
+  transform: scaleX(-1);
 }

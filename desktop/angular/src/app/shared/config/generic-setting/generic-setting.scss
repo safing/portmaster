@@ -32,7 +32,7 @@
   cursor: pointer;
 
   position: absolute;
-  right: calc(-1.5rem/2);
+  inset-inline-end: calc(-1.5rem/2);
   top: calc(50% - 1.5rem/2);
 
   &:hover {
@@ -52,13 +52,13 @@
 
 .notice {
   display: block;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding-inline-start: 0.5rem;
+  padding-inline-end: 0.5rem;
   @apply mb-4;
   @apply text-secondary;
 
   fa-icon {
-    @apply mr-2;
+    @apply me-2;
   }
 }
 
@@ -69,11 +69,11 @@
 
   .toggle {
     position: relative;
-    left: -0.25rem;
+    inset-inline-start: -0.25rem;
     cursor: pointer;
 
     fa-icon {
-      @apply pr-1;
+      @apply pe-1;
     }
 
     &:hover {

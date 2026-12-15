@@ -1,7 +1,7 @@
 <div class="flex flex-row justify-between items-center mb-4">
   <input
     type="text"
-    placeholder="Search"
+    [attr.placeholder]="'Search' | pmTranslate"
     [ngModel]="searchTerm"
     (ngModelChange)="searchApps($event)"
     [autoFocus]="true"
@@ -11,16 +11,15 @@
 
 <div class="header-title">
   <h1>
-    All Apps
-    <sfng-tipup key="appsTitle"></sfng-tipup>
+     {{ 'All Apps' | pmTranslate }} <sfng-tipup key="appsTitle"></sfng-tipup>
   </h1>
   <div class="flex-grow"></div>
 
   <app-menu #profileMenu>
-    <app-menu-item (click)="createProfile()">Create profile</app-menu-item>
-    <app-menu-item (click)="importProfile()">Import Profile</app-menu-item>
+    <app-menu-item (click)="createProfile()">{{ 'Create profile' | pmTranslate }}</app-menu-item>
+    <app-menu-item (click)="importProfile()">{{ 'Import Profile' | pmTranslate }}</app-menu-item>
     <app-menu-item (click)="selectMode = true"
-      >Merge or Delete profiles</app-menu-item
+      >{{ 'Merge or Delete profiles' | pmTranslate }}</app-menu-item
     >
   </app-menu>
 
@@ -31,9 +30,7 @@
       useContent="true"
     >
       <div class="flex flex-row gap-2 items-center text-xs font-light">
-        Manage
-
-        <svg
+         {{ 'Manage' | pmTranslate }} <svg
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -53,12 +50,12 @@
     <ng-container *ngIf="selectMode">
       <app-menu #selectionMenu>
         <app-menu-item (click)="openMergeDialog()"
-          >Merge Profiles</app-menu-item
+          >{{ 'Merge Profiles' | pmTranslate }}</app-menu-item
         >
         <app-menu-item (click)="deleteSelectedProfiles()"
-          >Delete Profiles</app-menu-item
+          >{{ 'Delete Profiles' | pmTranslate }}</app-menu-item
         >
-        <app-menu-item (click)="selectMode = false">Cancel</app-menu-item>
+        <app-menu-item (click)="selectMode = false">{{ 'Cancel' | pmTranslate }}</app-menu-item>
       </app-menu>
 
       <app-menu-trigger [menu]="selectionMenu" useContent="true">
@@ -88,7 +85,7 @@
 <div class="scrollable" [@fadeInList]="total">
   <ng-container *ngIf="runningProfiles.length > 0">
     <div class="scrollable-header">
-      <h4>Active</h4>
+      <h4>{{ 'Active' | pmTranslate }}</h4>
     </div>
     <ng-container
       *ngTemplateOutlet="profileList; context: {$implicit: runningProfiles}"
@@ -97,7 +94,7 @@
 
   <ng-container *ngIf="recentlyEdited.length > 0">
     <div class="scrollable-header">
-      <h4>Recently Edited</h4>
+      <h4>{{ 'Recently Edited' | pmTranslate }}</h4>
     </div>
     <ng-container
       *ngTemplateOutlet="profileList; context: {$implicit: recentlyEdited}"
@@ -106,7 +103,7 @@
 
   <ng-container *ngIf="profiles.length > 0">
     <div class="scrollable-header">
-      <h4>All</h4>
+      <h4>{{ 'All' | pmTranslate }}</h4>
     </div>
     <ng-container
       *ngTemplateOutlet="profileList; context: {$implicit: profiles}"
@@ -143,8 +140,8 @@
 
         <span
           *ngIf="profile.hasConfigChanges"
-          sfng-tooltip="Settings Edited"
-          class="absolute top-1 right-1 w-2 h-2 rounded-full bg-blue"
+          [sfng-tooltip]="'Settings Edited' | pmTranslate"
+          class="absolute top-1 end-1 w-2 h-2 rounded-full bg-blue"
         ></span>
       </div>
     </ng-container>
@@ -190,5 +187,5 @@
   *ngIf="total === 0 && searchTerm !== ''"
   class="flex justify-center items-center p-2 bg-gray-200 text-secondary"
 >
-  No applications match your search term.
+   {{ 'No applications match your search term.' | pmTranslate }}
 </div>

@@ -98,6 +98,16 @@ function loadAndSetLocaleInitializer(configService: ConfigService) {
       console.error(`failed to get locale setting, using default en-GB:`, err)
     }
 
+    // The optional UI language preference takes precedence for display locale.
+    try {
+      if (typeof window !== 'undefined' && window.localStorage.getItem('portmaster.ui-language') === 'ar') {
+        angularLocaleID = 'ar';
+        nzLocaleID = 'ar_EG';
+      }
+    } catch {
+      // Use the core's configured locale when browser storage is unavailable.
+    }
+
     try {
       // Get name of module.
       let localeModuleID = angularLocaleID;
@@ -105,7 +115,7 @@ function loadAndSetLocaleInitializer(configService: ConfigService) {
         localeModuleID = "en";
       }
 
-      /* webpackInclude: /(en|en-GB)\.mjs$/ */
+      /* webpackInclude: /(ar|en|en-GB)\.mjs$/ */
       /* webpackChunkName: "./l10n-base/[request]"*/
       await import(`../../node_modules/@angular/common/locales/${localeModuleID}.mjs`)
         .then(locale => {

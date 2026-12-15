@@ -6,8 +6,8 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-left: 1.7rem;
-  padding-right: 0.8rem;
+  padding-inline-start: 1.7rem;
+  padding-inline-end: 0.8rem;
 
   .header,
   .content {
@@ -28,7 +28,7 @@
       span:first-child {
         opacity: .55;
         font-weight: 400;
-        margin-right: 4px;
+        margin-inline-end: 4px;
 
         &:hover {
           opacity: 1;

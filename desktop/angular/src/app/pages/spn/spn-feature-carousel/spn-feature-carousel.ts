@@ -64,6 +64,14 @@ export class SPNFeatureCarouselComponent implements AfterViewInit, OnDestroy {
       direction = 'left'
     }
 
+    if (direction === undefined) {
+      direction = idx > this.currentIndex ? 'left' : 'right';
+    }
+
+    if (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') {
+      direction = direction === 'left' ? 'right' : 'left';
+    }
+
     this.currentIndex = idx % this.carousel.length;
     this.tabGroup.activateTab(this.currentIndex, direction)!;
     this.cdr.markForCheck();

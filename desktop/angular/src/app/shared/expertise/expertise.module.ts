@@ -4,6 +4,7 @@ import { FormsModule } from "@angular/forms";
 import { SfngSelectModule, SfngTipUpModule } from "@safing/ui";
 import { ExpertiseDirective } from "./expertise-directive";
 import { ExpertiseComponent } from "./expertise-switch";
+import { CommonPipesModule } from "../pipes";
 
 @NgModule({
   imports: [
@@ -11,6 +12,7 @@ import { ExpertiseComponent } from "./expertise-switch";
     CommonModule,
     SfngTipUpModule,
     FormsModule,
+    CommonPipesModule,
   ],
   declarations: [
     ExpertiseComponent,

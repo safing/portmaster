@@ -4,7 +4,7 @@
     "projects/**/*"
   ],
   "parserOptions": {
-    "tsconfigRootDir": "desktop/angular"
+    "tsconfigRootDir": "."
   },
   "overrides": [
     {

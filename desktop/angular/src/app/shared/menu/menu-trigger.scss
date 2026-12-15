@@ -1,6 +1,6 @@
 :host {
   user-select: none;
-  margin-right: .5rem;
+  margin-inline-end: .5rem;
   display: block;
   @apply rounded-t-sm;
 }
@@ -18,7 +18,7 @@ div {
 }
 
 .dropdown {
-  margin-left: 1px;
+  margin-inline-start: 1px;
   height: auto;
   padding: 0;
   margin: 0;

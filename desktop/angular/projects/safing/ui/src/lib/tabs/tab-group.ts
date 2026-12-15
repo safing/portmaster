@@ -4,7 +4,7 @@ import { CdkPortalOutlet, ComponentPortal } from "@angular/cdk/portal";
 import { AfterContentInit, AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ComponentRef, ContentChildren, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnInit, Output, QueryList, ViewChild, ViewChildren, inject } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
-import { Observable, Subject } from "rxjs";
+import { Observable, Subject, Subscription } from "rxjs";
 import { distinctUntilChanged, map, startWith } from "rxjs/operators";
 import { SfngTabComponent, TAB_ANIMATION_DIRECTION, TAB_PORTAL, TAB_SCROLL_HANDLER, TabOutletComponent } from "./tab";
 
@@ -90,6 +90,8 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
 
   private tabActivate$ = new Subject<string>();
   private destroyRef = inject(DestroyRef);
+  private tabTitleSubscriptions = new Subscription();
+  private directionObserver: MutationObserver | null = null;
 
   /** Emits the tab QueryList every time there are changes to the content-children */
   get tabs$() {
@@ -124,7 +126,12 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
     private route: ActivatedRoute,
     private router: Router,
     private cdr: ChangeDetectorRef
-  ) { }
+  ) {
+    this.destroyRef.onDestroy(() => {
+      this.tabTitleSubscriptions.unsubscribe();
+      this.directionObserver?.disconnect();
+    });
+  }
 
   /**
    * @private
@@ -161,12 +168,14 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
   ngAfterContentInit(): void {
     this.keymanager = new ListKeyManager(this.tabs!)
       .withHomeAndEnd()
-      .withHorizontalOrientation("ltr")
+      .withHorizontalOrientation(this.getDocumentDirection())
       .withTypeAhead()
       .withWrap()
 
     this.tabs!.changes
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        this.watchTabTitles();
         if (this.portalOutlet?.hasAttached()) {
           if (this.tabs!.length === 0) {
             this.portalOutlet.detach();
@@ -178,6 +187,8 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
         }
 
       })
+
+    this.watchTabTitles();
 
     this.keymanager.change
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -247,6 +258,37 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
     this.repositionTabBar();
     this.tabHeaders?.changes.subscribe(() => this.repositionTabBar())
     setTimeout(() => this.repositionTabBar(), 250)
+
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+      this.directionObserver = new MutationObserver(() => {
+        this.updateKeyManagerDirection();
+        this.cdr.markForCheck();
+        this.repositionTabBar();
+      });
+      this.directionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
+    }
+  }
+
+  private getDocumentDirection(): 'ltr' | 'rtl' {
+    if (typeof document === 'undefined') {
+      return 'ltr';
+    }
+    return document.documentElement.dir.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+  }
+
+  private updateKeyManagerDirection(): void {
+    this.keymanager?.withHorizontalOrientation(this.getDocumentDirection());
+  }
+
+  private watchTabTitles(): void {
+    this.tabTitleSubscriptions.unsubscribe();
+    this.tabTitleSubscriptions = new Subscription();
+    this.tabs?.forEach(tab => {
+      this.tabTitleSubscriptions.add(tab.titleChange.subscribe(() => {
+        this.cdr.markForCheck();
+        this.repositionTabBar();
+      }));
+    });
   }
 
   /**

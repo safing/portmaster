@@ -6,7 +6,7 @@ span.trust-level {
   overflow   : visible;
 
   &~* {
-    @apply ml-2;
+    @apply ms-2;
   }
 
   &:before {
@@ -16,7 +16,7 @@ span.trust-level {
     height       : 6px;
     width        : 6px;
     top          : -1px;
-    left         : 0px;
+    inset-inline-start         : 0px;
     border-radius: 50%;
   }
 

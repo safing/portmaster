@@ -1,4 +1,4 @@
-<div class="relative flex flex-col items-center justify-center w-full mr-2">
+<div class="relative flex flex-col items-center justify-center w-full me-2">
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
     class="transition-all duration-200 ease-in-out shield {{lockLevel?.class}}">
     <path class="shield-three" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"
@@ -19,7 +19,6 @@
     <h2 class="p-0 m-0 -mt-3.5 text-base font-light">{{lockLevel?.displayText}}</h2>
     <span *ngIf="!!lockLevel?.class && lockLevel!.class !== 'text-green-300'" class="{{lockLevel?.class}}" [@fadeIn]
       [@fadeOut]>
-      See Notifications
-    </span>
+       {{ 'See Notifications' | pmTranslate }} </span>
   </ng-container>
 </div>

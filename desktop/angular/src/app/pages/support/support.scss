@@ -22,7 +22,7 @@
       position: absolute;
       top: -0.5rem;
       background-color: var(--background);
-      @apply pr-8;
+      @apply pe-8;
     }
   }
 
@@ -63,7 +63,7 @@
       fa-icon {
         position: absolute;
         top: 1rem;
-        right: 1rem;
+        inset-inline-end: 1rem;
         opacity: .4;
       }
     }

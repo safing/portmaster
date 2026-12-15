@@ -4,6 +4,7 @@ import { NgModule } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { SfngDropDownModule, SfngTipUpModule, StepperConfig } from "@safing/ui";
 import { ConfigModule } from "../shared/config";
+import { CommonPipesModule } from "../shared/pipes";
 import { Step1WelcomeComponent } from "./step-1-welcome";
 import { Step2TrackersComponent } from "./step-2-trackers";
 import { Step3DNSComponent } from "./step-3-dns";
@@ -23,6 +24,7 @@ const steps = [
     FormsModule,
     SfngDropDownModule,
     ConfigModule,
+    CommonPipesModule,
     SfngTipUpModule,
   ],
   declarations: steps
@@ -33,4 +35,3 @@ export class IntroModule {
     canAbort: (idx) => idx === 0,
   }
 }
-

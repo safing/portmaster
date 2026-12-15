@@ -14,8 +14,8 @@
     background               : linear-gradient(to right, #4b4b4b 8%, #5a5a5a 18%, #4b4b4b 33%);
     position                 : absolute;
     backface-visibility      : hidden;
-    left                     : 0;
-    right                    : 0;
+    inset-inline-start                     : 0;
+    inset-inline-end                    : 0;
     top                      : 2px;
     bottom                   : 0;
   }

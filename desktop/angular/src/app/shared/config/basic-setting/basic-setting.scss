@@ -19,9 +19,9 @@ input[type="checkbox"] {
   .suffix {
     user-select: none;
     position: absolute;
-    left: 0;
+    inset-inline-start: 0;
     top: calc(50% - 0.55rem);
-    padding-left: 0.3rem;
+    padding-inline-start: 0.3rem;
     color: #aaa;
     font: inherit;
   }
