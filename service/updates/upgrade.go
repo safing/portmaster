@@ -40,6 +40,7 @@ func (u *Updater) upgrade(downloader *Downloader, ignoreVersion bool) error {
 	}
 
 	if upgradeError == nil {
+		u.updateUninstallVersion(downloader.index.Version)
 		return nil
 	}
 

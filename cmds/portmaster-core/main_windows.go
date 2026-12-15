@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 
 	"github.com/safing/portmaster/cmds/cmdbase"
+	"github.com/safing/portmaster/service/updates"
 	"github.com/spf13/cobra"
 )
 
@@ -25,6 +26,11 @@ func runPlatformSpecifics(cmd *cobra.Command, args []string) {
 		if err := ensureQuotedServiceImagePath(); err != nil {
 			fmt.Fprintf(os.Stderr, "cwe428 check error: %v\n", err)
 		}
+
+		// In-place updates replace binaries without re-running the installer.
+		// Reconcile the uninstall entry on startup so installations updated by
+		// older binaries self-heal once this version runs.
+		updates.ReconcileWindowsUninstallVersion()
 	}
 }
 
