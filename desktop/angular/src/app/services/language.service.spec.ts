@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { NzI18nService, ar_EG, en_GB } from 'ng-zorro-antd/i18n';
 import { LanguageService } from './language.service';
@@ -42,6 +43,19 @@ describe('LanguageService', () => {
     expect(document.documentElement.dir).toBe('rtl');
     expect(nzI18nService.setLocale).toHaveBeenCalledWith(ar_EG);
     expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it('formats a nonempty Arabic history date range when localStorage is unavailable', () => {
+    const service = TestBed.inject(LanguageService);
+    spyOn(window.localStorage, 'setItem').and.throwError('storage disabled');
+    spyOn(console, 'warn');
+
+    service.setLanguage('ar');
+
+    const from = new Date(2024, 0, 1);
+    const to = new Date(2024, 0, 7);
+    expect(formatDate(from, 'medium', 'ar')).toBeTruthy();
+    expect(formatDate(to, 'medium', 'ar')).toBeTruthy();
   });
 
   it('restores the English ng-zorro locale when saving the in-session choice fails', () => {

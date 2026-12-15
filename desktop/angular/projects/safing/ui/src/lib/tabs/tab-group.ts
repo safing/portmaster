@@ -168,7 +168,7 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
   ngAfterContentInit(): void {
     this.keymanager = new ListKeyManager(this.tabs!)
       .withHomeAndEnd()
-      .withHorizontalOrientation("ltr")
+      .withHorizontalOrientation(this.getDocumentDirection())
       .withTypeAhead()
       .withWrap()
 
@@ -261,11 +261,23 @@ export class SfngTabGroupComponent implements AfterContentInit, AfterViewInit, O
 
     if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
       this.directionObserver = new MutationObserver(() => {
+        this.updateKeyManagerDirection();
         this.cdr.markForCheck();
         this.repositionTabBar();
       });
       this.directionObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
     }
+  }
+
+  private getDocumentDirection(): 'ltr' | 'rtl' {
+    if (typeof document === 'undefined') {
+      return 'ltr';
+    }
+    return document.documentElement.dir.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+  }
+
+  private updateKeyManagerDirection(): void {
+    this.keymanager?.withHorizontalOrientation(this.getDocumentDirection());
   }
 
   private watchTabTitles(): void {

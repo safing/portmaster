@@ -1,3 +1,5 @@
+import { registerLocaleData } from '@angular/common';
+import localeAr from '@angular/common/locales/ar';
 import { Injectable } from '@angular/core';
 import { NzI18nService, ar_EG, en_GB } from 'ng-zorro-antd/i18n';
 import { BehaviorSubject } from 'rxjs';
@@ -55,6 +57,9 @@ export class LanguageService {
     }
     this.applyDocumentLanguage();
     if (!preferenceSaved) {
+      if (language === 'ar') {
+        registerLocaleData(localeAr);
+      }
       this.nzI18nService.setLocale(language === 'ar' ? ar_EG : en_GB);
     }
     if (preferenceSaved && typeof window !== 'undefined') {
