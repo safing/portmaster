@@ -88,12 +88,17 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 	cleanStarted := make(chan struct{})
 	cleanDone := make(chan struct{})
 	go func() {
-		close(cleanStarted)
-		cleanDNSRequestConnections()
+		cleanDNSRequestConnectionsWithHook(func() {
+			close(cleanStarted)
+		})
 		close(cleanDone)
 	}()
-	<-cleanStarted
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-cleanStarted:
+	case <-time.After(1 * time.Second):
+		conn1.Unlock()
+		t.Fatal("cleanDNSRequestConnections did not reach post-snapshot synchronization point")
+	}
 
 	// Neither GetDNSRequestConnection nor SaveDNSRequestConnection (even while
 	// holding another connection's lock, matching packetHandlerHandleConn) may block.
@@ -140,12 +145,20 @@ func TestCleanDNSRequestConnectionsPreservesReplacedKey(t *testing.T) { //nolint
 	SaveDNSRequestConnection(oldConn, packet.NewInfoPacket(info))
 
 	oldConn.Lock()
+	cleanSnapshotTaken := make(chan struct{})
 	cleanDone := make(chan struct{})
 	go func() {
-		cleanDNSRequestConnections()
+		cleanDNSRequestConnectionsWithHook(func() {
+			close(cleanSnapshotTaken)
+		})
 		close(cleanDone)
 	}()
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-cleanSnapshotTaken:
+	case <-time.After(1 * time.Second):
+		oldConn.Unlock()
+		t.Fatal("cleanDNSRequestConnections did not reach post-snapshot synchronization point")
+	}
 
 	// Replace the same key with a fresh active connection before cleanup deletes it.
 	newConn := &Connection{ID: "new", PID: 4002, Ended: 0}

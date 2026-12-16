@@ -109,6 +109,10 @@ type dnsRequestConnEntry struct {
 
 // cleanDNSRequestConnections deletes old DNS request connections.
 func cleanDNSRequestConnections() {
+	cleanDNSRequestConnectionsWithHook(nil)
+}
+
+func cleanDNSRequestConnectionsWithHook(afterSnapshot func()) {
 	deleteOlderThan := time.Now().Unix() - 3
 
 	// Snapshot map entries under a read lock so conn.Lock() is never acquired
@@ -124,6 +128,10 @@ func cleanDNSRequestConnections() {
 		entries = append(entries, dnsRequestConnEntry{key: key, conn: conn})
 	}
 	dnsRequestConnectionsLock.RUnlock()
+
+	if afterSnapshot != nil {
+		afterSnapshot()
+	}
 
 	var expired []dnsRequestConnEntry
 	for _, entry := range entries {
