@@ -102,22 +102,63 @@ func deleteDNSRequestConnection(packetInfo *packet.Info) { //nolint:unused,deadc
 	}
 }
 
+type dnsRequestConnEntry struct {
+	key  string
+	conn *Connection
+}
+
 // cleanDNSRequestConnections deletes old DNS request connections.
 func cleanDNSRequestConnections() {
+	cleanDNSRequestConnectionsWithHook(nil)
+}
+
+func cleanDNSRequestConnectionsWithHook(afterSnapshot func()) {
 	deleteOlderThan := time.Now().Unix() - 3
 
-	dnsRequestConnectionsLock.Lock()
-	defer dnsRequestConnectionsLock.Unlock()
-
-	for key, conn := range dnsRequestConnections {
-		conn.Lock()
-
-		if conn.Ended > 0 && conn.Ended < deleteOlderThan {
-			delete(dnsRequestConnections, key)
-		}
-
-		conn.Unlock()
+	// Snapshot map entries under a read lock so conn.Lock() is never acquired
+	// while holding dnsRequestConnectionsLock (avoiding lock-order inversion
+	// with packetHandlerHandleConn and preventing blocked Save/Get callers).
+	dnsRequestConnectionsLock.RLock()
+	if len(dnsRequestConnections) == 0 {
+		dnsRequestConnectionsLock.RUnlock()
+		return
 	}
+	entries := make([]dnsRequestConnEntry, 0, len(dnsRequestConnections))
+	for key, conn := range dnsRequestConnections {
+		entries = append(entries, dnsRequestConnEntry{key: key, conn: conn})
+	}
+	dnsRequestConnectionsLock.RUnlock()
+
+	if afterSnapshot != nil {
+		afterSnapshot()
+	}
+
+	var expired []dnsRequestConnEntry
+	for _, entry := range entries {
+		// Use TryLock so a connection held by a slow /proc attribution scan
+		// does not stall the cleanup loop; busy entries are retried later.
+		if !entry.conn.TryLock() {
+			continue
+		}
+		isExpired := entry.conn.Ended > 0 && entry.conn.Ended < deleteOlderThan
+		entry.conn.Unlock()
+		if isExpired {
+			expired = append(expired, entry)
+		}
+	}
+
+	if len(expired) == 0 {
+		return
+	}
+
+	dnsRequestConnectionsLock.Lock()
+	for _, entry := range expired {
+		// Only delete if a newer connection has not replaced this key.
+		if dnsRequestConnections[entry.key] == entry.conn {
+			delete(dnsRequestConnections, entry.key)
+		}
+	}
+	dnsRequestConnectionsLock.Unlock()
 }
 
 // IsSupportDNSRecordType returns whether the given DSN RR type is supported

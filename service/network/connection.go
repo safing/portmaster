@@ -295,6 +295,38 @@ func getProcessContext(ctx context.Context, proc *process.Process) ProcessContex
 	return pCtx
 }
 
+// lookupDNSRequestAttribution resolves the attributed PID and process from a
+// recently saved DNS request connection while guarding access with conn.Lock().
+func lookupDNSRequestAttribution(ctx context.Context, pi *packet.Info, fqdn string) (pid int, proc *process.Process, ok bool) {
+	dnsRequestConn, found := GetDNSRequestConnection(pi)
+	if !found || dnsRequestConn == nil {
+		return process.UndefinedProcessID, nil, false
+	}
+
+	dnsRequestConn.Lock()
+	connPID := dnsRequestConn.PID
+	ended := dnsRequestConn.Ended
+	connProc := dnsRequestConn.process
+	var desc string
+	if connPID >= 0 {
+		desc = dnsRequestConn.String()
+	}
+	dnsRequestConn.Unlock()
+
+	switch {
+	case connPID < 0:
+		// Process is not identified or is special.
+		return process.UndefinedProcessID, nil, false
+	case ended > 0 && ended < time.Now().Unix()-3:
+		// Connection has already ended (too long ago).
+		log.Tracer(ctx).Debugf("network: found ended dns request connection %s for dns request for %s", desc, fqdn)
+		return process.UndefinedProcessID, nil, false
+	default:
+		log.Tracer(ctx).Debugf("network: found matching dns request connection %s", desc)
+		return connPID, connProc, true
+	}
+}
+
 // NewConnectionFromDNSRequest returns a new connection based on the given dns request.
 func NewConnectionFromDNSRequest(ctx context.Context, fqdn string, cnames []string, connID string, localIP net.IP, localPort uint16) *Connection {
 	// Determine IP version.
@@ -317,21 +349,10 @@ func NewConnectionFromDNSRequest(ctx context.Context, fqdn string, cnames []stri
 
 	// Check if the dns request connection was reported with process info.
 	var proc *process.Process
-	dnsRequestConn, ok := GetDNSRequestConnection(pi)
-	switch {
-	case !ok:
-		// No dns request connection found.
-	case dnsRequestConn.PID < 0:
-		// Process is not identified or is special.
-	case dnsRequestConn.Ended > 0 && dnsRequestConn.Ended < time.Now().Unix()-3:
-		// Connection has already ended (too long ago).
-		log.Tracer(ctx).Debugf("network: found ended dns request connection %s for dns request for %s", dnsRequestConn, fqdn)
-	default:
-		log.Tracer(ctx).Debugf("network: found matching dns request connection %s", dnsRequestConn.String())
-		// Inherit PID.
-		pi.PID = dnsRequestConn.PID
-		// Inherit process struct itself, as the PID may already be re-used.
-		proc = dnsRequestConn.process
+	if attributedPID, attributedProc, ok := lookupDNSRequestAttribution(ctx, pi, fqdn); ok {
+		// Inherit PID and process struct itself, as the PID may already be re-used.
+		pi.PID = attributedPID
+		proc = attributedProc
 	}
 
 	// Find process by remote IP/Port.
