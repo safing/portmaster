@@ -135,7 +135,11 @@ func cleanDNSRequestConnectionsWithHook(afterSnapshot func()) {
 
 	var expired []dnsRequestConnEntry
 	for _, entry := range entries {
-		entry.conn.Lock()
+		// Use TryLock so a connection held by a slow /proc attribution scan
+		// does not stall the cleanup loop; busy entries are retried later.
+		if !entry.conn.TryLock() {
+			continue
+		}
 		isExpired := entry.conn.Ended > 0 && entry.conn.Ended < deleteOlderThan
 		entry.conn.Unlock()
 		if isExpired {

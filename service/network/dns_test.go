@@ -79,11 +79,11 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 	resetDNSRequestConnections()
 	t.Cleanup(resetDNSRequestConnections)
 
-	conn1 := &Connection{ID: "locked-conn", PID: 3001}
+	conn1 := &Connection{ID: "locked-conn", PID: 3001, Ended: time.Now().Unix() - 10}
 	info1 := dnsTestPacketInfo(53100, 3001)
 	SaveDNSRequestConnection(conn1, packet.NewInfoPacket(info1))
 
-	// Hold conn1's lock to simulate a packet handler or cleaner stalling on conn1.
+	// Hold conn1's lock to simulate a slow /proc attribution scan holding conn1.
 	conn1.Lock()
 	cleanStarted := make(chan struct{})
 	cleanDone := make(chan struct{})
@@ -102,12 +102,12 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 
 	// Neither GetDNSRequestConnection nor SaveDNSRequestConnection (even while
 	// holding another connection's lock, matching packetHandlerHandleConn) may block.
+	var gotConn *Connection
+	var gotOK bool
 	opDone := make(chan struct{})
 	go func() {
 		defer close(opDone)
-		if got, ok := GetDNSRequestConnection(&info1); !ok || got != conn1 {
-			t.Errorf("expected conn1 from GetDNSRequestConnection, got (%v, %v)", got, ok)
-		}
+		gotConn, gotOK = GetDNSRequestConnection(&info1)
 		conn2 := &Connection{ID: "concurrent-save", PID: 3002}
 		info2 := dnsTestPacketInfo(53101, 3002)
 		conn2.Lock()
@@ -119,20 +119,34 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 	case <-opDone:
 	case <-time.After(1 * time.Second):
 		conn1.Unlock()
-		t.Fatal("SaveDNSRequestConnection or GetDNSRequestConnection blocked while cleanDNSRequestConnections waited on conn1.Lock()")
+		t.Fatal("SaveDNSRequestConnection or GetDNSRequestConnection blocked while cleanDNSRequestConnections ran")
+	}
+	if !gotOK || gotConn != conn1 {
+		conn1.Unlock()
+		t.Fatalf("expected conn1 from GetDNSRequestConnection, got (%v, %v)", gotConn, gotOK)
 	}
 
-	conn1.Ended = time.Now().Unix() - 10
-	conn1.Unlock()
-
+	// Cleanup must finish immediately even while conn1 is still locked,
+	// skipping the busy entry instead of blocking on it.
 	select {
 	case <-cleanDone:
 	case <-time.After(1 * time.Second):
-		t.Fatal("cleanDNSRequestConnections did not finish after conn1.Unlock()")
+		conn1.Unlock()
+		t.Fatal("cleanDNSRequestConnections blocked on locked conn1")
 	}
 
+	if got, ok := GetDNSRequestConnection(&info1); !ok || got != conn1 {
+		conn1.Unlock()
+		t.Fatalf("expected busy locked conn1 to be skipped by cleanup, got (%v, %v)", got, ok)
+	}
+
+	conn1.Unlock()
+
+	// Once conn1 is unlocked and expired, a subsequent cleanup pass removes it.
+	cleanDNSRequestConnections()
+
 	if _, ok := GetDNSRequestConnection(&info1); ok {
-		t.Fatal("expected expired conn1 to be removed after cleanup finished")
+		t.Fatal("expected expired conn1 to be removed after unlock and subsequent cleanup")
 	}
 }
 
@@ -144,28 +158,17 @@ func TestCleanDNSRequestConnectionsPreservesReplacedKey(t *testing.T) { //nolint
 	oldConn := &Connection{ID: "old", PID: 4001, Ended: time.Now().Unix() - 10}
 	SaveDNSRequestConnection(oldConn, packet.NewInfoPacket(info))
 
-	oldConn.Lock()
-	cleanSnapshotTaken := make(chan struct{})
-	cleanDone := make(chan struct{})
-	go func() {
-		cleanDNSRequestConnectionsWithHook(func() {
-			close(cleanSnapshotTaken)
-		})
-		close(cleanDone)
-	}()
-	select {
-	case <-cleanSnapshotTaken:
-	case <-time.After(1 * time.Second):
-		oldConn.Unlock()
-		t.Fatal("cleanDNSRequestConnections did not reach post-snapshot synchronization point")
-	}
-
-	// Replace the same key with a fresh active connection before cleanup deletes it.
 	newConn := &Connection{ID: "new", PID: 4002, Ended: 0}
-	SaveDNSRequestConnection(newConn, packet.NewInfoPacket(info))
-	oldConn.Unlock()
-
-	<-cleanDone
+	hookCalled := false
+	cleanDNSRequestConnectionsWithHook(func() {
+		hookCalled = true
+		// Replace the same key after snapshot is taken, before cleanup checks
+		// expiration and removes expired entries.
+		SaveDNSRequestConnection(newConn, packet.NewInfoPacket(info))
+	})
+	if !hookCalled {
+		t.Fatal("expected post-snapshot hook to run")
+	}
 
 	if got, ok := GetDNSRequestConnection(&info); !ok || got != newConn {
 		t.Fatalf("expected replaced connection %v to be preserved, got (%v, %v)", newConn, got, ok)
