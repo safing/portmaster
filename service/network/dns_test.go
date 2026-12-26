@@ -87,10 +87,12 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 	conn1.Lock()
 	cleanStarted := make(chan struct{})
 	cleanDone := make(chan struct{})
+	afterDNSRequestSnapshotHook = func() {
+		close(cleanStarted)
+	}
+	t.Cleanup(func() { afterDNSRequestSnapshotHook = nil })
 	go func() {
-		cleanDNSRequestConnectionsWithHook(func() {
-			close(cleanStarted)
-		})
+		cleanDNSRequestConnections()
 		close(cleanDone)
 	}()
 	select {
@@ -143,6 +145,7 @@ func TestCleanDNSRequestConnectionsDoesNotBlockSaveOrGet(t *testing.T) { //nolin
 	conn1.Unlock()
 
 	// Once conn1 is unlocked and expired, a subsequent cleanup pass removes it.
+	afterDNSRequestSnapshotHook = nil
 	cleanDNSRequestConnections()
 
 	if _, ok := GetDNSRequestConnection(&info1); ok {
@@ -160,12 +163,15 @@ func TestCleanDNSRequestConnectionsPreservesReplacedKey(t *testing.T) { //nolint
 
 	newConn := &Connection{ID: "new", PID: 4002, Ended: 0}
 	hookCalled := false
-	cleanDNSRequestConnectionsWithHook(func() {
+	afterDNSRequestSnapshotHook = func() {
 		hookCalled = true
 		// Replace the same key after snapshot is taken, before cleanup checks
 		// expiration and removes expired entries.
 		SaveDNSRequestConnection(newConn, packet.NewInfoPacket(info))
-	})
+	}
+	t.Cleanup(func() { afterDNSRequestSnapshotHook = nil })
+	cleanDNSRequestConnections()
+	afterDNSRequestSnapshotHook = nil
 	if !hookCalled {
 		t.Fatal("expected post-snapshot hook to run")
 	}
@@ -209,6 +215,15 @@ func TestLookupDNSRequestAttribution(t *testing.T) { //nolint:paralleltest // Mu
 	if pid, proc, ok := lookupDNSRequestAttribution(ctx, &info, "example.com."); ok || pid != process.UndefinedProcessID || proc != nil {
 		t.Fatalf("expected negative PID connection to be ignored, got (%d, %v, %v)", pid, proc, ok)
 	}
+
+	// Busy connections must not stall the nameserver worker.
+	conn.Lock()
+	conn.PID = 5001
+	if pid, proc, ok := lookupDNSRequestAttribution(ctx, &info, "example.com."); ok || pid != process.UndefinedProcessID || proc != nil {
+		conn.Unlock()
+		t.Fatalf("expected busy locked connection to be skipped, got (%d, %v, %v)", pid, proc, ok)
+	}
+	conn.Unlock()
 }
 
 func TestDNSRequestConnectionsConcurrency(t *testing.T) { //nolint:paralleltest // Mutates package state.

@@ -296,14 +296,17 @@ func getProcessContext(ctx context.Context, proc *process.Process) ProcessContex
 }
 
 // lookupDNSRequestAttribution resolves the attributed PID and process from a
-// recently saved DNS request connection while guarding access with conn.Lock().
+// recently saved DNS request connection without blocking on a busy connection.
 func lookupDNSRequestAttribution(ctx context.Context, pi *packet.Info, fqdn string) (pid int, proc *process.Process, ok bool) {
 	dnsRequestConn, found := GetDNSRequestConnection(pi)
 	if !found || dnsRequestConn == nil {
 		return process.UndefinedProcessID, nil, false
 	}
 
-	dnsRequestConn.Lock()
+	if !dnsRequestConn.TryLock() {
+		log.Tracer(ctx).Debugf("network: skipping busy dns request connection for dns request for %s", fqdn)
+		return process.UndefinedProcessID, nil, false
+	}
 	connPID := dnsRequestConn.PID
 	ended := dnsRequestConn.Ended
 	connProc := dnsRequestConn.process
@@ -317,7 +320,7 @@ func lookupDNSRequestAttribution(ctx context.Context, pi *packet.Info, fqdn stri
 	case connPID < 0:
 		// Process is not identified or is special.
 		return process.UndefinedProcessID, nil, false
-	case ended > 0 && ended < time.Now().Unix()-3:
+	case ended > 0 && ended < time.Now().Unix()-dnsRequestConnectionExpiry:
 		// Connection has already ended (too long ago).
 		log.Tracer(ctx).Debugf("network: found ended dns request connection %s for dns request for %s", desc, fqdn)
 		return process.UndefinedProcessID, nil, false

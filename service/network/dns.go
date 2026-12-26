@@ -41,7 +41,13 @@ const (
 	// openDNSRequestLimit defines the duration after which DNS requests without
 	// a following connection are logged.
 	openDNSRequestLimit = 3 * time.Second
+
+	// dnsRequestConnectionExpiry defines how many seconds an ended DNS request
+	// connection remains eligible for attribution and retained by cleanup.
+	dnsRequestConnectionExpiry = 3
 )
+
+var afterDNSRequestSnapshotHook func()
 
 func getDNSRequestConnectionKey(packetInfo *packet.Info) (id string, ok bool) {
 	// We only support protocols with ports.
@@ -109,11 +115,7 @@ type dnsRequestConnEntry struct {
 
 // cleanDNSRequestConnections deletes old DNS request connections.
 func cleanDNSRequestConnections() {
-	cleanDNSRequestConnectionsWithHook(nil)
-}
-
-func cleanDNSRequestConnectionsWithHook(afterSnapshot func()) {
-	deleteOlderThan := time.Now().Unix() - 3
+	deleteOlderThan := time.Now().Unix() - dnsRequestConnectionExpiry
 
 	// Snapshot map entries under a read lock so conn.Lock() is never acquired
 	// while holding dnsRequestConnectionsLock (avoiding lock-order inversion
@@ -129,8 +131,8 @@ func cleanDNSRequestConnectionsWithHook(afterSnapshot func()) {
 	}
 	dnsRequestConnectionsLock.RUnlock()
 
-	if afterSnapshot != nil {
-		afterSnapshot()
+	if afterDNSRequestSnapshotHook != nil {
+		afterDNSRequestSnapshotHook()
 	}
 
 	var expired []dnsRequestConnEntry
