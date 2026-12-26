@@ -56,7 +56,7 @@ func registerAPIEndpoints() error {
 
 	if err := api.RegisterEndpoint(api.Endpoint{
 		Name:        "Cleanup Dead Profiles",
-		Description: "Deletes the specified local profiles after re-verifying their matched executable paths no longer exist.",
+		Description: "Deletes the specified local profiles after re-verifying that their matched executable paths no longer exist and that they have not changed since they were listed.",
 		Path:        "profile/dead/cleanup",
 		Write:       api.PermitUser,
 		StructFunc:  handleCleanupDeadProfiles,
@@ -201,7 +201,7 @@ func handleGetDeadProfiles(_ *api.Request) (any, error) {
 }
 
 type cleanupDeadProfilesRequest struct {
-	IDs []string `json:"ids"`
+	Profiles []DeadProfileRef `json:"profiles"`
 }
 
 func handleCleanupDeadProfiles(ar *api.Request) (any, error) {
@@ -211,9 +211,9 @@ func handleCleanupDeadProfiles(ar *api.Request) (any, error) {
 		return nil, api.ErrorWithStatus(fmt.Errorf("failed to parse request: %w", err), http.StatusBadRequest)
 	}
 
-	if len(request.IDs) == 0 {
-		return nil, api.ErrorWithStatus(errors.New("no profile IDs specified"), http.StatusBadRequest)
+	if len(request.Profiles) == 0 {
+		return nil, api.ErrorWithStatus(errors.New("no profiles specified"), http.StatusBadRequest)
 	}
 
-	return CleanupDeadProfiles(request.IDs), nil
+	return CleanupDeadProfiles(request.Profiles), nil
 }

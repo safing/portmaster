@@ -85,7 +85,11 @@ export interface DeadProfile {
   created: number;
   lastEdited: number;
   lastSeen?: string;
+  /** Identifies the content of the profile when it was listed. */
+  revision: string;
 }
+
+export type DeadProfileRef = Pick<DeadProfile, 'scopedID' | 'revision'>;
 
 export interface DeadProfilesResponse {
   profiles: DeadProfile[];

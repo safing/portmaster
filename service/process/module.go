@@ -50,7 +50,7 @@ func prep() error {
 		return err
 	}
 
-	profile.SetInUseCheck(isProfileInUse)
+	profile.SetInUseCheck(newProfileInUseCheck)
 
 	return nil
 }

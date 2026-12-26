@@ -21,6 +21,7 @@ import { WebSocketSubject } from 'rxjs/webSocket';
 import {
   CleanupDeadProfilesResult,
   DeadProfile,
+  DeadProfileRef,
   DeadProfilesResponse,
 } from './app-profile.types';
 import {
@@ -397,11 +398,16 @@ export class PortapiService {
       .pipe(map((response) => response?.profiles ?? []));
   }
 
-  /** Delete the specified dead profiles after server-side re-verification. */
-  cleanupDeadProfiles(ids: string[]): Observable<CleanupDeadProfilesResult> {
+  /**
+   * Delete the specified dead profiles after server-side re-verification.
+   * Profiles that have changed since they were listed are skipped.
+   */
+  cleanupDeadProfiles(
+    profiles: DeadProfileRef[]
+  ): Observable<CleanupDeadProfilesResult> {
     return this.http.post<CleanupDeadProfilesResult>(
       `${this.httpEndpoint}/v1/profile/dead/cleanup`,
-      { ids }
+      { profiles }
     );
   }
 

@@ -80,7 +80,42 @@ func GetProcessesWithProfile(ctx context.Context, profileSource profile.ProfileS
 	return procs
 }
 
-// isProfileInUse returns whether any running process uses the given profile.
+// newProfileInUseCheck returns a check for whether a running process uses a
+// profile. Processes are only loaded when they use the network, so this also
+// looks at the paths of all other processes on the system.
+func newProfileInUseCheck() (profile.InUseCheck, error) {
+	pids, err := processInfo.Pids()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get list of active PIDs: %w", err)
+	}
+
+	runningPaths := make(map[string]struct{}, len(pids))
+	for _, pid := range pids {
+		// This fails for processes that have no path or have just exited.
+		exePath, err := (&processInfo.Process{Pid: pid}).Exe()
+		if err == nil && exePath != "" {
+			runningPaths[comparablePath(exePath)] = struct{}{}
+		}
+	}
+
+	return func(scopedID string, paths []string) bool {
+		return isProfileInUse(scopedID) || slices.ContainsFunc(paths, func(path string) bool {
+			_, running := runningPaths[comparablePath(path)]
+			return running
+		})
+	}, nil
+}
+
+// comparablePath returns the path in a form that can be compared to others.
+func comparablePath(path string) string {
+	if onLinux {
+		return trimDeletedSuffix(path)
+	}
+	return strings.ToLower(path)
+}
+
+// isProfileInUse returns whether any loaded and running process uses the given
+// profile.
 func isProfileInUse(scopedID string) bool {
 	processesLock.RLock()
 	procs := make([]*Process, 0, len(processes))

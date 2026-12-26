@@ -29,6 +29,7 @@ describe('CleanupProfilesDialogComponent', () => {
       hasCustomSettings: true,
       created: 1700000000,
       lastEdited: 1700000500,
+      revision: 'rev-1',
     },
     {
       id: 'untouched-2',
@@ -40,6 +41,7 @@ describe('CleanupProfilesDialogComponent', () => {
       hasCustomSettings: false,
       created: 1700000100,
       lastEdited: 0,
+      revision: 'rev-2',
     },
     {
       id: 'untouched-1',
@@ -54,6 +56,7 @@ describe('CleanupProfilesDialogComponent', () => {
       hasCustomSettings: false,
       created: 1700000200,
       lastEdited: 0,
+      revision: 'rev-3',
     },
   ];
 
@@ -171,8 +174,8 @@ describe('CleanupProfilesDialogComponent', () => {
     component.deleteSelected();
 
     expect(portapiSpy.cleanupDeadProfiles).toHaveBeenCalledWith([
-      'local/untouched-1',
-      'local/untouched-2',
+      { scopedID: 'local/untouched-1', revision: 'rev-3' },
+      { scopedID: 'local/untouched-2', revision: 'rev-2' },
     ]);
     expect(actionIndicatorSpy.success).toHaveBeenCalledWith(
       'Dead Profiles Cleaned Up',

@@ -213,11 +213,11 @@ export class CleanupProfilesDialogComponent implements OnInit {
       return;
     }
 
-    const ids = this.state.items
+    const selected = this.state.items
       .filter((item) => item.selected)
-      .map((item) => item.profile.scopedID);
+      .map(({ profile: { scopedID, revision } }) => ({ scopedID, revision }));
 
-    if (ids.length === 0) {
+    if (selected.length === 0) {
       return;
     }
 
@@ -226,7 +226,7 @@ export class CleanupProfilesDialogComponent implements OnInit {
     this.cdr.markForCheck();
 
     this.portapi
-      .cleanupDeadProfiles(ids)
+      .cleanupDeadProfiles(selected)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {

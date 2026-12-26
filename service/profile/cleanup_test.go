@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -61,13 +63,16 @@ func TestCheckPathForOS(t *testing.T) {
 		}
 	}
 
+	hasFiles := func(string) bool { return true }
+	noLinks := statMap(nil)
+
 	assert.Equal(t, pathExists, checkPathForOS("/usr/bin/alive", "linux", statMap(map[string]error{
 		"/usr/bin/alive": nil,
-	})))
+	}), noLinks, hasFiles))
 
-	assert.Equal(t, pathMissing, checkPathForOS("/usr/bin/gone", "linux", statMap(map[string]error{})))
+	assert.Equal(t, pathMissing, checkPathForOS("/usr/bin/gone", "linux", statMap(map[string]error{"/": nil}), noLinks, hasFiles))
 
-	assert.Equal(t, pathUnknown, checkPathForOS("relative/gone", "linux", statMap(map[string]error{})))
+	assert.Equal(t, pathUnknown, checkPathForOS("relative/gone", "linux", statMap(map[string]error{}), noLinks, hasFiles))
 
 	// Apps on removable, network or manually mounted storage may just be
 	// unavailable. These paths must not be accessed at all, as this may block.
@@ -79,30 +84,94 @@ func TestCheckPathForOS(t *testing.T) {
 		"/media/user/usb/app", "/run/media/user/usb/app", "/mnt/games/app",
 		"/var/mnt/games/app", "/run/user/1000/gvfs/app", "//mnt/games/app",
 	} {
-		assert.Equal(t, pathUnknown, checkPathForOS(p, "linux", noStat), p)
+		assert.Equal(t, pathUnknown, checkPathForOS(p, "linux", noStat, noStat, hasFiles), p)
 	}
 	for _, p := range []string{`\\nas\share\tool.exe`, `//nas/share/tool.exe`, `\\?\UNC\nas\share\tool.exe`} {
-		assert.Equal(t, pathUnknown, checkPathForOS(p, "windows", noStat), p)
+		assert.Equal(t, pathUnknown, checkPathForOS(p, "windows", noStat, noStat, hasFiles), p)
 	}
-	assert.Equal(t, pathMissing, checkPathForOS("/mntfoo/app", "linux", statMap(map[string]error{})))
+	assert.Equal(t, pathMissing, checkPathForOS("/mntfoo/app", "linux", statMap(map[string]error{"/": nil}), noLinks, hasFiles))
 
 	assert.Equal(t, pathUnknown, checkPathForOS("/root/secret", "linux", statMap(map[string]error{
 		"/root/secret": fs.ErrPermission,
-	})))
+	}), noLinks, hasFiles))
 
 	assert.Equal(t, pathUnknown, checkPathForOS("/io/fail", "linux", statMap(map[string]error{
 		"/io/fail": errors.New("input/output error"),
-	})))
+	}), noLinks, hasFiles))
 
 	assert.Equal(t, pathMissing, checkPathForOS(`C:\Program Files\Old\app.exe`, "windows", statMap(map[string]error{
 		`C:\`: nil,
-	})))
+	}), noLinks, hasFiles))
+
+	// A drive or folder that is linked or mounted into another folder is not available.
+	assert.Equal(t, pathUnknown, checkPathForOS(`C:\Games\Old/app.exe`, "windows", statMap(map[string]error{
+		`C:\`: nil,
+	}), statMap(map[string]error{
+		`C:\`: nil, `C:\Games`: nil,
+	}), hasFiles))
 
 	assert.Equal(t, pathUnknown, checkPathForOS(`E:\Games\app.exe`, "windows", statMap(map[string]error{
 		`C:\`: nil,
-	})))
+	}), noLinks, hasFiles))
 
-	assert.Equal(t, pathUnknown, checkPathForOS("", "windows", statMap(map[string]error{})))
+	assert.Equal(t, pathUnknown, checkPathForOS("", "windows", statMap(map[string]error{}), noLinks, hasFiles))
+}
+
+func TestCheckPathBelowUnavailableJunction(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions only exist on Windows")
+	}
+
+	dir := t.TempDir()
+	target, junction := filepath.Join(dir, "target"), filepath.Join(dir, "junction")
+	require.NoError(t, os.Mkdir(target, 0o700))
+	require.NoError(t, exec.Command("cmd", "/c", "mklink", "/J", junction, target).Run())
+	app := filepath.Join(junction, "App", "app.exe")
+	assert.Equal(t, pathMissing, defaultCheckPath(app))
+
+	require.NoError(t, os.Remove(target))
+	assert.Equal(t, pathUnknown, defaultCheckPath(app))
+}
+
+func TestCheckPathOnUnmountedStorage(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("directories of uninstalled apps may be left empty on Windows")
+	}
+
+	// The directory that storage is mounted on is empty while it is not mounted.
+	mountPoint := t.TempDir()
+	app := filepath.Join(mountPoint, "apps", "tool", "tool")
+	assert.Equal(t, pathUnknown, defaultCheckPath(app))
+
+	// The storage is mounted, but the app is gone.
+	require.NoError(t, os.WriteFile(filepath.Join(mountPoint, "other"), nil, 0o600))
+	assert.Equal(t, pathMissing, defaultCheckPath(app))
+
+	// The app or its directory is a symlink to storage that is not mounted.
+	links := t.TempDir()
+	for _, name := range []string{"dir", "tool"} {
+		require.NoError(t, os.Symlink(filepath.Join(links, "unmounted", name), filepath.Join(links, name)))
+	}
+	assert.Equal(t, pathUnknown, defaultCheckPath(filepath.Join(links, "dir", "sub", "tool")))
+	assert.Equal(t, pathUnknown, defaultCheckPath(filepath.Join(links, "tool")))
+	assert.Equal(t, pathMissing, defaultCheckPath(filepath.Join(links, "other")))
+
+	// The symlink works, but the storage below its target may be unavailable.
+	require.NoError(t, os.Symlink(mountPoint, filepath.Join(links, "mounts")))
+	assert.Equal(t, pathUnknown, defaultCheckPath(filepath.Join(links, "mounts", "share", "tool")))
+
+	// The state of the storage cannot be checked.
+	stat := func(path string) (fs.FileInfo, error) {
+		if path == "/srv" {
+			return nil, errors.New("input/output error")
+		}
+		return nil, fs.ErrNotExist
+	}
+	assert.Equal(t, pathUnknown, checkPathForOS("/srv/apps/tool", "linux", stat, stat, isAvailableDir))
 }
 
 func TestExtractExactPathFingerprints(t *testing.T) {
@@ -225,6 +294,23 @@ func TestHasCustomSettings(t *testing.T) {
 	}))
 }
 
+// currentRefs returns references to the current revisions of the given profiles.
+func currentRefs(t *testing.T, scopedIDs ...string) []DeadProfileRef {
+	t.Helper()
+
+	refs := make([]DeadProfileRef, 0, len(scopedIDs))
+	for _, scopedID := range scopedIDs {
+		ref := DeadProfileRef{ScopedID: scopedID}
+		if r, err := profileDB.Get(ProfilesDBPath + scopedID); err == nil {
+			p, err := EnsureProfile(r)
+			require.NoError(t, err)
+			ref.Revision = profileRevision(p)
+		}
+		refs = append(refs, ref)
+	}
+	return refs
+}
+
 func TestFindAndCleanupDeadProfiles(t *testing.T) {
 	ensureTestCoreDB(t)
 
@@ -342,9 +428,9 @@ func TestFindAndCleanupDeadProfiles(t *testing.T) {
 			{Type: FingerprintTypePathID, Operation: FingerprintOperationEqualsID, Value: deadBinA},
 		},
 	})
-	prevInUseCheck := inUseCheck
-	SetInUseCheck(func(scopedID string) bool { return scopedID == runningProfile.ScopedID() })
-	t.Cleanup(func() { inUseCheck = prevInUseCheck })
+	setTestInUseCheck(t, func() (InUseCheck, error) {
+		return func(scopedID string, _ []string) bool { return scopedID == runningProfile.ScopedID() }, nil
+	})
 
 	tagProfile := saveProfile(&Profile{
 		ID:               "winstore-profile",
@@ -394,7 +480,7 @@ func TestFindAndCleanupDeadProfiles(t *testing.T) {
 	assert.Len(t, resp.Profiles, 4)
 
 	// Cleanup with a mix of valid dead, cached dead, duplicate, alive, tag, special, non-local, and nonexistent IDs.
-	cleanupRes := CleanupDeadProfiles([]string{
+	cleanupRes := CleanupDeadProfiles(currentRefs(t,
 		untouchedDead.ScopedID(),
 		untouchedDead.ScopedID(), // duplicate
 		mergedDead.ScopedID(),
@@ -407,7 +493,7 @@ func TestFindAndCleanupDeadProfiles(t *testing.T) {
 		"special/readonly",
 		"local/does-not-exist",
 		"   ",
-	})
+	))
 	assert.Equal(t, []string{untouchedDead.ScopedID(), mergedDead.ScopedID(), cachedDead.ScopedID()}, cleanupRes.Deleted)
 	assert.Empty(t, cleanupRes.Failed)
 	assert.ElementsMatch(t, []string{
@@ -436,7 +522,7 @@ func TestFindAndCleanupDeadProfiles(t *testing.T) {
 	// Verify API cleanup handler validation and execution.
 	badReq := &api.Request{
 		Request:   &http.Request{Header: http.Header{"Content-Type": []string{"application/json"}}},
-		InputData: []byte(`{"ids":[]}`),
+		InputData: []byte(`{"profiles":[]}`),
 	}
 	_, err = handleCleanupDeadProfiles(badReq)
 	var statusErr api.HTTPStatusProvider
@@ -445,7 +531,7 @@ func TestFindAndCleanupDeadProfiles(t *testing.T) {
 
 	validReq := &api.Request{
 		Request:   &http.Request{Header: http.Header{"Content-Type": []string{"application/json"}}},
-		InputData: []byte(`{"ids":["` + customDead.ScopedID() + `"]}`),
+		InputData: []byte(`{"profiles":[{"scopedID":"` + customDead.ScopedID() + `","revision":"` + dead[0].Revision + `"}]}`),
 	}
 	cleanupAPIRaw, err := handleCleanupDeadProfiles(validReq)
 	require.NoError(t, err)
@@ -502,10 +588,9 @@ func TestCleanupSkipsProfilesChangedDuringCheck(t *testing.T) { //nolint:paralle
 	require.NoError(t, edited.Save())
 	require.NoError(t, removed.Save())
 	t.Cleanup(func() { _ = edited.delete() })
-	// The modified time only has a resolution of one second.
-	edited.Meta().Modified -= 10
 
-	result := cleanupDeadProfiles([]string{edited.ScopedID(), removed.ScopedID()}, func(path string) pathStatus {
+	// All changes happen within the same second as saving the profiles.
+	result := cleanupDeadProfiles(currentRefs(t, edited.ScopedID(), removed.ScopedID()), func(path string) pathStatus {
 		if path == "/opt/gone/removed" {
 			assert.NoError(t, removed.delete())
 			return pathMissing
@@ -523,4 +608,120 @@ func TestCleanupSkipsProfilesChangedDuringCheck(t *testing.T) { //nolint:paralle
 	assert.Equal(t, []string{edited.ScopedID(), removed.ScopedID()}, result.Skipped)
 	_, err := profileDB.Get(ProfilesDBPath + edited.ScopedID())
 	assert.NoError(t, err)
+}
+
+func TestCleanupSkipsProfilesChangedSinceListed(t *testing.T) { //nolint:paralleltest // Uses the global database.
+	ensureTestCoreDB(t)
+	allMissing := func(string) pathStatus { return pathMissing }
+
+	newProfile := func() *Profile {
+		return New(&Profile{
+			ID:     "customized",
+			Source: SourceLocal,
+			Fingerprints: []Fingerprint{
+				{Type: FingerprintTypePathID, Operation: FingerprintOperationEqualsID, Value: "/opt/gone/customized"},
+			},
+		})
+	}
+	require.NoError(t, newProfile().Save())
+	listed, err := findDeadProfiles(allMissing)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.False(t, listed[0].HasCustomSettings)
+
+	// The user adds settings while the profile is listed as not having any.
+	customized := newProfile()
+	customized.Config = map[string]any{CfgOptionEndpointsKey: []string{"- tracker.example"}}
+	require.NoError(t, customized.Save())
+	t.Cleanup(func() { _ = customized.delete() })
+
+	for _, revision := range []string{listed[0].Revision, ""} {
+		result := cleanupDeadProfiles([]DeadProfileRef{{ScopedID: listed[0].ScopedID, Revision: revision}}, allMissing)
+		assert.Equal(t, []string{listed[0].ScopedID}, result.Skipped)
+	}
+
+	// It can be deleted after listing it again.
+	listed, err = findDeadProfiles(allMissing)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.True(t, listed[0].HasCustomSettings)
+	result := cleanupDeadProfiles([]DeadProfileRef{{ScopedID: listed[0].ScopedID, Revision: listed[0].Revision}}, allMissing)
+	assert.Equal(t, []string{listed[0].ScopedID}, result.Deleted)
+}
+
+func TestDeadProfilesFailWithoutProcessList(t *testing.T) { //nolint:paralleltest // Uses global state.
+	refs := saveDeadTestProfiles(t, "no-processes")
+	setTestInUseCheck(t, func() (InUseCheck, error) { return nil, errors.New("no process list") })
+	allMissing := func(string) pathStatus { return pathMissing }
+
+	_, err := findDeadProfiles(allMissing)
+	require.Error(t, err)
+	result := cleanupDeadProfiles(refs, allMissing)
+	assert.Equal(t, []string{"local/no-processes"}, result.Failed)
+	assert.Empty(t, result.Deleted)
+}
+
+// TestCleanupChecksEachProfileBeforeDeletion checks that apps are not regarded as
+// dead if they are started or installed again during the cleanup.
+func TestCleanupChecksEachProfileBeforeDeletion(t *testing.T) { //nolint:paralleltest // Uses global state.
+	refs := saveDeadTestProfiles(t, "first", "started", "installed")
+	exists := func(id string) bool {
+		_, err := profileDB.Get(ProfilesDBPath + "local/" + id)
+		return err == nil
+	}
+
+	// The first app is started while its own path is checked, the others are
+	// started or installed after the first profile was processed.
+	for _, startFirst := range []bool{true, false} {
+		firstChecked := false
+		setTestInUseCheck(t, func() (InUseCheck, error) {
+			running := map[string]bool{
+				"/opt/gone/first":   startFirst && firstChecked,
+				"/opt/gone/started": startFirst || !exists("first"),
+			}
+			return func(_ string, paths []string) bool { return running[paths[0]] }, nil
+		})
+		result := cleanupDeadProfiles(refs, func(path string) pathStatus {
+			firstChecked = true
+			if path == "/opt/gone/installed" && (startFirst || !exists("first")) {
+				return pathExists
+			}
+			return pathMissing
+		})
+		if startFirst {
+			assert.Empty(t, result.Deleted)
+		} else {
+			assert.Equal(t, []string{"local/first"}, result.Deleted)
+			assert.Equal(t, []string{"local/started", "local/installed"}, result.Skipped)
+		}
+	}
+}
+
+func setTestInUseCheck(t *testing.T, newCheck func() (InUseCheck, error)) {
+	t.Helper()
+
+	prevInUseCheck := newInUseCheck
+	t.Cleanup(func() { newInUseCheck = prevInUseCheck })
+	SetInUseCheck(newCheck)
+}
+
+// saveDeadTestProfiles saves profiles for /opt/gone/<id> and returns references to them.
+func saveDeadTestProfiles(t *testing.T, ids ...string) []DeadProfileRef {
+	t.Helper()
+	ensureTestCoreDB(t)
+
+	scopedIDs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		p := New(&Profile{
+			ID:     id,
+			Source: SourceLocal,
+			Fingerprints: []Fingerprint{
+				{Type: FingerprintTypePathID, Operation: FingerprintOperationEqualsID, Value: "/opt/gone/" + id},
+			},
+		})
+		require.NoError(t, p.Save())
+		t.Cleanup(func() { _ = p.delete() })
+		scopedIDs = append(scopedIDs, p.ScopedID())
+	}
+	return currentRefs(t, scopedIDs...)
 }

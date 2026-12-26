@@ -1,12 +1,17 @@
 package profile
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,14 +21,20 @@ import (
 	"github.com/safing/portmaster/base/log"
 )
 
-// inUseCheck returns whether the profile is used by a running process.
-var inUseCheck = func(scopedID string) bool { return false }
+// InUseCheck returns whether a running process uses the given profile or was
+// started from any of the given paths.
+type InUseCheck func(scopedID string, paths []string) bool
 
-// SetInUseCheck sets the function used to check whether a profile is used by a
-// running process. It must be set by the process package during initialization,
-// as the profile package cannot import it.
-func SetInUseCheck(check func(scopedID string) bool) {
-	inUseCheck = check
+// newInUseCheck returns an InUseCheck based on the currently running processes.
+var newInUseCheck = func() (InUseCheck, error) {
+	return func(string, []string) bool { return false }, nil
+}
+
+// SetInUseCheck sets the function used to create checks for whether profiles are
+// used by running processes. It must be set by the process package during
+// initialization, as the profile package cannot import it.
+func SetInUseCheck(newCheck func() (InUseCheck, error)) {
+	newInUseCheck = newCheck
 }
 
 type pathStatus uint8
@@ -49,6 +60,16 @@ type DeadProfile struct {
 	Created           int64      `json:"created"`
 	LastEdited        int64      `json:"lastEdited"`
 	LastSeen          *time.Time `json:"lastSeen,omitempty"`
+	// Revision identifies the content of the profile, see DeadProfileRef.
+	Revision string `json:"revision"`
+}
+
+// DeadProfileRef references a dead profile that should be deleted.
+type DeadProfileRef struct {
+	ScopedID string `json:"scopedID"`
+	// Revision is the revision of the listed profile. The profile is only deleted
+	// if it has not changed since, as it may have gained custom settings.
+	Revision string `json:"revision"`
 }
 
 // CleanupDeadProfilesResult reports the outcome of deleting requested dead profiles.
@@ -87,11 +108,14 @@ func findDeadProfiles(checkPath pathChecker) ([]DeadProfile, error) {
 		return nil, fmt.Errorf("failed to iterate over profiles: %w", err)
 	}
 
-	deadProfiles := make([]DeadProfile, 0)
+	profiles, err = filterDeadProfiles(profiles, checkPath)
+	if err != nil {
+		return nil, err
+	}
+
+	deadProfiles := make([]DeadProfile, 0, len(profiles))
 	for _, p := range profiles {
-		if dead, ok := evaluateDeadProfile(p, checkPath); ok {
-			deadProfiles = append(deadProfiles, *dead)
-		}
+		deadProfiles = append(deadProfiles, describeDeadProfile(p))
 	}
 
 	sort.Slice(deadProfiles, func(i, j int) bool {
@@ -107,12 +131,12 @@ func findDeadProfiles(checkPath pathChecker) ([]DeadProfile, error) {
 }
 
 // CleanupDeadProfiles deletes the requested local profiles after re-verifying
-// that each profile is still dead.
-func CleanupDeadProfiles(scopedIDs []string) *CleanupDeadProfilesResult {
-	return cleanupDeadProfiles(scopedIDs, defaultCheckPath)
+// that each profile is still dead and has not changed since it was listed.
+func CleanupDeadProfiles(refs []DeadProfileRef) *CleanupDeadProfilesResult {
+	return cleanupDeadProfiles(refs, defaultCheckPath)
 }
 
-func cleanupDeadProfiles(scopedIDs []string, checkPath pathChecker) *CleanupDeadProfilesResult {
+func cleanupDeadProfiles(refs []DeadProfileRef, checkPath pathChecker) *CleanupDeadProfilesResult {
 	result := &CleanupDeadProfilesResult{
 		Deleted: make([]string, 0),
 		Skipped: make([]string, 0),
@@ -120,10 +144,10 @@ func cleanupDeadProfiles(scopedIDs []string, checkPath pathChecker) *CleanupDead
 	}
 
 	localPrefix := string(SourceLocal) + "/"
-	seen := make(map[string]struct{}, len(scopedIDs))
+	seen := make(map[string]struct{}, len(refs))
 
-	for _, rawID := range scopedIDs {
-		scopedID := strings.TrimSpace(rawID)
+	for _, ref := range refs {
+		scopedID := strings.TrimSpace(ref.ScopedID)
 		if scopedID == "" {
 			continue
 		}
@@ -155,12 +179,13 @@ func cleanupDeadProfiles(scopedIDs []string, checkPath pathChecker) *CleanupDead
 			continue
 		}
 
-		if _, dead := evaluateDeadProfile(p, checkPath); !dead {
-			result.Skipped = append(result.Skipped, scopedID)
-			continue
+		// Check every profile right before deleting it, as apps may be installed or
+		// started while other profiles are being processed.
+		dead, err := filterDeadProfiles([]*Profile{p}, checkPath)
+		deleted := false
+		if err == nil && len(dead) == 1 {
+			deleted, err = deleteDeadProfile(p, ref.Revision)
 		}
-
-		deleted, err := deleteDeadProfile(p)
 		switch {
 		case err != nil:
 			log.Warningf("profile: failed to delete dead profile %s: %s", scopedID, err)
@@ -179,51 +204,83 @@ func cleanupDeadProfiles(scopedIDs []string, checkPath pathChecker) *CleanupDead
 	return result
 }
 
-// deleteDeadProfile deletes the given profile, unless it was changed or deleted
-// since it was loaded. Paths must be checked before, as doing that while
-// holding the lock could block looking up profiles for new connections.
-func deleteDeadProfile(p *Profile) (deleted bool, err error) {
+// deleteDeadProfile deletes the given profile, unless it was deleted or does not
+// match the given revision anymore. Paths must be checked before, as doing that
+// while holding the lock could block looking up profiles for new connections.
+func deleteDeadProfile(p *Profile, revision string) (deleted bool, err error) {
 	getProfileLock.Lock()
 	defer getProfileLock.Unlock()
 
-	current, err := profileDB.Get(ProfilesDBPath + p.ScopedID())
+	r, err := profileDB.Get(ProfilesDBPath + p.ScopedID())
 	switch {
 	case errors.Is(err, database.ErrNotFound):
 		return false, nil
 	case err != nil:
 		return false, err
-	case current.Meta().Modified != p.Meta().Modified:
+	}
+	current, err := EnsureProfile(r)
+	if err != nil {
+		return false, err
+	}
+
+	currentRevision := profileRevision(current)
+	if currentRevision == "" || currentRevision != revision {
 		return false, nil
 	}
 
-	if !p.KeyIsSet() {
-		p.makeKey()
+	if !current.KeyIsSet() {
+		current.makeKey()
 	}
-
-	if err := p.delete(); err != nil {
+	if err := current.delete(); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-func evaluateDeadProfile(p *Profile, checkPath pathChecker) (*DeadProfile, bool) {
-	paths, eligible := extractExactPathFingerprints(p)
-	if !eligible {
-		return nil, false
+// profileRevision returns an identifier for the content of the profile, or an
+// empty string on failure. The modified time of the record cannot be used, as it
+// only has a resolution of one second.
+func profileRevision(p *Profile) string {
+	data, err := json.Marshal(p)
+	if err != nil {
+		log.Warningf("profile: failed to get revision of %s: %s", p.ScopedID(), err)
+		return ""
 	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
 
-	scopedID := p.ScopedID()
-	for _, exePath := range paths {
-		if checkPath(exePath) != pathMissing {
-			return nil, false
+// filterDeadProfiles returns the profiles that are dead.
+func filterDeadProfiles(profiles []*Profile, checkPath pathChecker) ([]*Profile, error) {
+	missing := make([]*Profile, 0, len(profiles))
+	for _, p := range profiles {
+		paths, eligible := extractExactPathFingerprints(p)
+		if eligible && !slices.ContainsFunc(paths, func(exePath string) bool {
+			return checkPath(exePath) != pathMissing
+		}) {
+			missing = append(missing, p)
 		}
+	}
+	if len(missing) == 0 {
+		return missing, nil
 	}
 
 	// Files of running processes may be missing, eg. when they were replaced by an
-	// update or when the process runs in a container.
-	if inUseCheck(scopedID) {
-		return nil, false
+	// update or when the process runs in a container. Check this last, as checking
+	// the paths may be slow and processes may be started in the meantime.
+	inUse, err := newInUseCheck()
+	if err != nil {
+		return nil, fmt.Errorf("failed to check running processes: %w", err)
 	}
+	return slices.DeleteFunc(missing, func(p *Profile) bool {
+		paths, _ := extractExactPathFingerprints(p)
+		return inUse(p.ScopedID(), paths)
+	}), nil
+}
+
+func describeDeadProfile(p *Profile) DeadProfile {
+	paths, _ := extractExactPathFingerprints(p)
+	scopedID := p.ScopedID()
 
 	var lastSeen *time.Time
 	if ls := meta.GetLastSeen(scopedID); ls != nil {
@@ -236,7 +293,7 @@ func evaluateDeadProfile(p *Profile, checkPath pathChecker) (*DeadProfile, bool)
 		presentationPath = paths[0]
 	}
 
-	return &DeadProfile{
+	return DeadProfile{
 		ID:                p.ID,
 		Source:            string(p.Source),
 		ScopedID:          scopedID,
@@ -247,7 +304,8 @@ func evaluateDeadProfile(p *Profile, checkPath pathChecker) (*DeadProfile, bool)
 		Created:           p.Created,
 		LastEdited:        p.LastEdited,
 		LastSeen:          lastSeen,
-	}, true
+		Revision:          profileRevision(p),
+	}
 }
 
 // extractExactPathFingerprints returns the unique exact-path fingerprints of a
@@ -330,10 +388,14 @@ func hasAnyConfigValue(v any) bool {
 }
 
 func defaultCheckPath(p string) pathStatus {
-	return checkPathForOS(p, runtime.GOOS, os.Stat)
+	return checkPathForOS(p, runtime.GOOS, os.Stat, os.Lstat, isAvailableDir)
 }
 
-func checkPathForOS(p, goos string, statFn func(string) (fs.FileInfo, error)) pathStatus {
+func checkPathForOS(
+	p, goos string,
+	statFn, lstatFn func(string) (fs.FileInfo, error),
+	isAvailableDirFn func(string) bool,
+) pathStatus {
 	// Check this first, as accessing unavailable network shares or mounts can
 	// block for a long time.
 	root := volumeRoot(p, goos)
@@ -349,13 +411,52 @@ func checkPathForOS(p, goos string, statFn func(string) (fs.FileInfo, error)) pa
 		return pathUnknown
 	}
 
-	if goos == "windows" {
-		if _, rootErr := statFn(root); rootErr != nil {
+	// Check the nearest existing directory. Do not judge symlinks with a missing
+	// target, as the target may be on storage that is not available.
+	for current := p; ; current = parentDir(current, root) {
+		_, err := statFn(current)
+		switch {
+		case err == nil:
+			if goos == "windows" || isAvailableDirFn(current) {
+				return pathMissing
+			}
+			return pathUnknown
+		case !errors.Is(err, fs.ErrNotExist) || current == root:
+			return pathUnknown
+		}
+		if _, err := lstatFn(current); !errors.Is(err, fs.ErrNotExist) {
 			return pathUnknown
 		}
 	}
+}
 
-	return pathMissing
+// parentDir returns the parent directory of an absolute path on any OS.
+func parentDir(p, root string) string {
+	p = strings.TrimRight(p, `/\`)
+	if i := strings.LastIndexAny(p, `/\`); i >= len(root) {
+		return p[:i]
+	}
+	return root
+}
+
+// isAvailableDir returns whether an app that is missing from the given existing
+// directory was really removed.
+func isAvailableDir(dir string) bool {
+	// Paths of processes never contain symlinks, so this path was entered by hand.
+	// The symlink may lead to storage that is not available.
+	if resolved, err := filepath.EvalSymlinks(dir); err != nil || resolved != dir {
+		return false
+	}
+
+	// Storage may be mounted anywhere. The directory it is mounted on usually is
+	// empty while the storage is not mounted.
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close() //nolint:errcheck // Only used for reading.
+	_, err = f.Readdirnames(1)
+	return err == nil
 }
 
 // isOnMountableStorage returns whether a Unix path is below one of the standard
