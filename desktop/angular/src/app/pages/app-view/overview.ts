@@ -23,6 +23,7 @@ import { FuzzySearchService } from 'src/app/shared/fuzzySearch';
 import { EditProfileDialog } from './../../shared/edit-profile-dialog/edit-profile-dialog';
 import { coerceBooleanProperty } from '@angular/cdk/coercion';
 import { MergeProfileDialogComponent } from './merge-profile-dialog/merge-profile-dialog.component';
+import { CleanupProfilesDialogComponent } from './cleanup-profiles-dialog/cleanup-profiles-dialog.component';
 import { ActionIndicatorService } from 'src/app/shared/action-indicator';
 import { Router } from '@angular/router';
 import {
@@ -138,6 +139,13 @@ export class AppOverviewComponent implements OnInit, OnDestroy {
     if (!text) return '';  
     // Only strip if we have proper HTML tags (opening and closing with same tag name)
     return text.replace(/<([a-zA-Z][a-zA-Z0-9]*)[^>]*>([^<]*)<\/\1>/g, '$2');
+  }
+
+  openCleanupDialog() {
+    this.dialog.create(CleanupProfilesDialogComponent, {
+      autoclose: false,
+      backdrop: 'light',
+    });
   }
 
   openMergeDialog() {

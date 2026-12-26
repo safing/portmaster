@@ -67,6 +67,7 @@ import { SPNStatusComponent } from './shared/spn-status';
 import { PlaceholderComponent } from './shared/text-placeholder';
 import { DashboardWidgetComponent } from './pages/dashboard/dashboard-widget/dashboard-widget.component';
 import { MergeProfileDialogComponent } from './pages/app-view/merge-profile-dialog/merge-profile-dialog.component';
+import { CleanupProfilesDialogComponent } from './pages/app-view/cleanup-profiles-dialog/cleanup-profiles-dialog.component';
 import { AppInsightsComponent } from './pages/app-view/app-insights/app-insights.component';
 import { AppFingerprintPipe } from './pages/app-view/app-fingerprint.pipe';
 import { INTEGRATION_SERVICE, integrationServiceFactory } from './integration';
@@ -161,6 +162,7 @@ const localeConfig = {
     DashboardWidgetComponent,
     FeatureCardComponent,
     MergeProfileDialogComponent,
+    CleanupProfilesDialogComponent,
     AppInsightsComponent,
     SupportProgressDialogComponent,
     AppFingerprintPipe

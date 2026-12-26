@@ -80,6 +80,24 @@ func GetProcessesWithProfile(ctx context.Context, profileSource profile.ProfileS
 	return procs
 }
 
+// isProfileInUse returns whether any running process uses the given profile.
+func isProfileInUse(scopedID string) bool {
+	processesLock.RLock()
+	procs := make([]*Process, 0, len(processes))
+	for _, p := range processes {
+		procs = append(procs, p)
+	}
+	processesLock.RUnlock()
+
+	return slices.ContainsFunc(procs, func(p *Process) bool {
+		p.Lock()
+		primaryProfileID := p.PrimaryProfileID
+		p.Unlock()
+
+		return primaryProfileID == scopedID && p.IsRunning()
+	})
+}
+
 // Save saves the process to the internal state and pushes an update.
 func (p *Process) Save() {
 	p.Lock()

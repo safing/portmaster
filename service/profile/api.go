@@ -44,6 +44,26 @@ func registerAPIEndpoints() error {
 		return err
 	}
 
+	if err := api.RegisterEndpoint(api.Endpoint{
+		Name:        "List Dead Profiles",
+		Description: "Lists local profiles whose matched executable paths no longer exist on disk.",
+		Path:        "profile/dead",
+		Read:        api.PermitUser,
+		StructFunc:  handleGetDeadProfiles,
+	}); err != nil {
+		return err
+	}
+
+	if err := api.RegisterEndpoint(api.Endpoint{
+		Name:        "Cleanup Dead Profiles",
+		Description: "Deletes the specified local profiles after re-verifying their matched executable paths no longer exist.",
+		Path:        "profile/dead/cleanup",
+		Write:       api.PermitUser,
+		StructFunc:  handleCleanupDeadProfiles,
+	}); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -163,4 +183,37 @@ func handleUpdateProfileIcon(ar *api.Request) (any, error) {
 	return &updateProfileIconResponse{
 		Filename: filename,
 	}, nil
+}
+
+type deadProfilesResponse struct {
+	Profiles []DeadProfile `json:"profiles"`
+}
+
+func handleGetDeadProfiles(_ *api.Request) (any, error) {
+	deadProfiles, err := FindDeadProfiles()
+	if err != nil {
+		return nil, fmt.Errorf("failed to find dead profiles: %w", err)
+	}
+
+	return &deadProfilesResponse{
+		Profiles: deadProfiles,
+	}, nil
+}
+
+type cleanupDeadProfilesRequest struct {
+	IDs []string `json:"ids"`
+}
+
+func handleCleanupDeadProfiles(ar *api.Request) (any, error) {
+	request := &cleanupDeadProfilesRequest{}
+	_, err := dsd.MimeLoad(ar.InputData, ar.Header.Get("Content-Type"), request)
+	if err != nil {
+		return nil, api.ErrorWithStatus(fmt.Errorf("failed to parse request: %w", err), http.StatusBadRequest)
+	}
+
+	if len(request.IDs) == 0 {
+		return nil, api.ErrorWithStatus(errors.New("no profile IDs specified"), http.StatusBadRequest)
+	}
+
+	return CleanupDeadProfiles(request.IDs), nil
 }
