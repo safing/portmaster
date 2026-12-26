@@ -59,6 +59,26 @@ func (p *Process) RefetchProfile(ctx context.Context) error {
 	return nil
 }
 
+// RefetchExistingProfile is like RefetchProfile, but returns an error wrapping
+// database.ErrNotFound and keeps the current profile if no stored profile
+// matches, instead of creating a new one.
+func (p *Process) RefetchExistingProfile() error {
+	p.Lock()
+	defer p.Unlock()
+
+	// Get special or regular profile.
+	localProfile, err := profile.GetExistingLocalProfile(p.getSpecialProfileID(), p.MatchingData())
+	if err != nil {
+		return fmt.Errorf("failed to find profile: %w", err)
+	}
+
+	// Assign profile to process.
+	p.PrimaryProfileID = localProfile.ScopedID()
+	p.profile = localProfile.LayeredProfile()
+
+	return nil
+}
+
 // getSpecialProfileID returns the special profile ID for the process, if any.
 func (p *Process) getSpecialProfileID() (specialProfileID string) {
 	// Check if we need a special profile.

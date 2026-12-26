@@ -75,6 +75,7 @@ func checkTunneling(ctx context.Context, conn *network.Connection) {
 		conn.ProfileRevisionCounter = layeredProfile.Update(
 			conn.Process().MatchingData(),
 			conn.Process().CreateProfileCallback,
+			conn.Process().IsRunning(),
 		)
 		conn.SaveWhenFinished()
 	} else {

@@ -97,6 +97,29 @@ func (p *Process) Profile() *profile.LayeredProfile {
 	return p.profile
 }
 
+// IsRunning returns whether the process still exists on the system. If this
+// cannot be determined, eg. for virtual processes, it returns true.
+func (p *Process) IsRunning() bool {
+	if !p.HasValidPID() || p.Pid == SystemProcessID {
+		return true
+	}
+
+	pInfo, err := processInfo.NewProcess(int32(p.Pid))
+	if err != nil {
+		return !errors.Is(err, processInfo.ErrorProcessNotRunning)
+	}
+
+	// The creation time is derived from the system clock on Linux and may change
+	// when the clock is adjusted, so it cannot be used to detect a reused PID.
+	if onLinux {
+		return true
+	}
+
+	// The PID may have been reused by another process.
+	createdAt, err := pInfo.CreateTime()
+	return err != nil || createdAt == p.CreatedAt
+}
+
 // Leader returns the process group leader that is attached to the process.
 // This will not trigger a new search for the process group leader, it only
 // returns existing data.

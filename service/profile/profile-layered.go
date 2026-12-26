@@ -2,10 +2,12 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 
 	"github.com/safing/portmaster/base/config"
+	"github.com/safing/portmaster/base/database"
 	"github.com/safing/portmaster/base/database/record"
 	"github.com/safing/portmaster/base/log"
 	"github.com/safing/portmaster/base/runtime"
@@ -262,8 +264,12 @@ func (lp *LayeredProfile) NeedsUpdate() (outdated bool) {
 	return false
 }
 
-// Update checks for and replaces any outdated profiles.
-func (lp *LayeredProfile) Update(md MatchingData, createProfileCallback func() *Profile) (revisionCounter uint64) {
+// Update checks for and replaces any outdated profiles. If allowCreate is not
+// set, deleted profiles are not created again and their last version is kept.
+// Do not set it when the process has exited, as re-evaluating its remaining
+// connections would otherwise immediately bring back a deleted profile. These
+// connections then keep the settings of the deleted profile until they end.
+func (lp *LayeredProfile) Update(md MatchingData, createProfileCallback func() *Profile, allowCreate bool) (revisionCounter uint64) {
 	lp.Lock()
 	defer lp.Unlock()
 
@@ -278,8 +284,12 @@ func (lp *LayeredProfile) Update(md MatchingData, createProfileCallback func() *
 			}
 
 			// Update layer.
+			newLayer, err := getLocalProfile(layer.ID, md, createProfileCallback, allowCreate)
+			if !allowCreate && errors.Is(err, database.ErrNotFound) {
+				log.Debugf("profile: keeping deleted profile %s for remaining connections", layer.ScopedID())
+				continue
+			}
 			changed = true
-			newLayer, err := GetLocalProfile(layer.ID, md, createProfileCallback)
 			if err != nil {
 				// Keep the outdated layer (and local profile reference), so
 				// the update is retried next time.
