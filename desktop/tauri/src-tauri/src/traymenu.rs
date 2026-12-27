@@ -26,7 +26,7 @@ use crate::{
         types::{Request, Response},
     },
     portmaster::PortmasterExt,
-    window::{create_main_window, may_navigate_to_ui, open_window},
+    window::{create_main_window, defer, may_navigate_to_ui, open_window, request_open},
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
@@ -328,27 +328,24 @@ pub fn setup_tray_menu(
                         }
                     });
             }
-            OPEN_KEY => {
-                let _ = open_window(app);
-            }
-            RELOAD_KEY => {
+            OPEN_KEY => request_open(app),
+            RELOAD_KEY => defer(app, |app| {
                 if let Ok(mut win) = open_window(app) {
                     may_navigate_to_ui(&mut win, true);
                 }
-            }
-            FORCE_SHOW_KEY => {
+            }),
+            FORCE_SHOW_KEY => defer(app, |app| {
+                app.portmaster().set_show_after_bootstrap(true);
                 match create_main_window(app) {
                     Ok(mut win) => {
                         may_navigate_to_ui(&mut win, true);
                         if let Err(err) = win.show() {
-                            error!("[tauri] failed to show window: {}", err);
-                        };
+                            error!("failed to show window: {}", err);
+                        }
                     }
-                    Err(err) => {
-                        error!("[tauri] failed to create main window: {}", err);
-                    }
-                };
-            }
+                    Err(err) => error!("failed to create main window: {}", err),
+                }
+            }),
             SPN_BUTTON_KEY => {
                 if SPN_STATE.load(Ordering::Acquire) {
                     app.portmaster().set_spn_enabled(false);
@@ -387,7 +384,7 @@ pub fn setup_tray_menu(
             } = event
             {
                 if let (MouseButton::Left, MouseButtonState::Down) = (button, button_state) {
-                    let _ = open_window(tray.app_handle());
+                    request_open(tray.app_handle());
                 }
             }
         })

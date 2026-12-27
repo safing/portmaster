@@ -12,6 +12,11 @@ pub fn shutdown_websocket() {
     WEBSOCKET_SHUTDOWN.store(true, Ordering::Release);
 }
 
+/// Reports whether application shutdown has been requested.
+pub fn is_shutting_down() -> bool {
+    WEBSOCKET_SHUTDOWN.load(Ordering::Acquire)
+}
+
 /// Starts a backround thread (via tauri::async_runtime) that connects to the Portmaster
 /// Websocket database API.
 pub fn start_websocket_thread<R: Runtime>(app: AppHandle<R>) {

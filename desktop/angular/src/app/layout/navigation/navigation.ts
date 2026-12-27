@@ -8,7 +8,6 @@ import { NotificationType, NotificationsService, StatusService, VersionStatus, G
 import { ActionIndicatorService } from 'src/app/shared/action-indicator';
 import { fadeInAnimation, fadeOutAnimation } from 'src/app/shared/animations';
 import { ExitService } from 'src/app/shared/exit-screen';
-import { TauriIntegrationService } from 'src/app/integration/taur-app';
 
 @Component({
   selector: 'app-navigation',
@@ -137,21 +136,8 @@ export class NavigationComponent implements OnInit {
 
     this.notificationService.new$
       .subscribe(notif => {
-
-
-        if (notif.some(n => n.Type === NotificationType.Prompt && n.EventID.startsWith("filter:prompt"))) {
-          this.hasNewPrompts = true;
-
-          if (this.integration instanceof TauriIntegrationService) {
-            this.integration.openPrompt();
-          }
-        } else {
-          this.hasNewPrompts = false;
-
-          if (this.integration instanceof TauriIntegrationService) {
-            this.integration.closePrompt();
-          }
-        }
+        this.hasNewPrompts = notif.some(n =>
+          n.Type === NotificationType.Prompt && n.EventID.startsWith("filter:prompt"));
 
         if (notif.some(n => !n.EventID.startsWith("filter:prompt"))) {
           this.hasNewNotifications = true;

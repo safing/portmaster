@@ -5,6 +5,26 @@ import { WebSocketSubject, WebSocketSubjectConfig } from 'rxjs/webSocket';
 const LOG_PREFIX        = '[tauri_ws]';
 const PING_INTERVAL_MS  = 10000;  // Send a ping every PING_INTERVAL_MS milliseconds
 const PONG_TIMEOUT_MS   = 5000;   // Wait PONG_TIMEOUT_MS milliseconds for a pong response
+
+/**
+ * Waits until the plugin accepts messages for a new connection.
+ *
+ * The plugin's connect() can return shortly before the plugin has registered the
+ * connection. Until then, sending and even closing fail with "connection not found",
+ * which would leave the connection open for good.
+ */
+async function waitUntilRegistered(ws: WebSocket): Promise<WebSocket> {
+  for (let tries = 1; ; tries++) {
+    try {
+      await ws.send({ type: 'Ping', data: [] });
+      return ws;
+    } catch (err) {
+      if (tries >= 50) throw err;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  }
+}
+
 /**
  * Creates a WebSocket connection using the Tauri WebSocket API and wraps it in an RxJS WebSocketSubject-compatible interface.
  *
@@ -31,6 +51,8 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
     const deserializer = opts.deserializer;
     
     let wsConnection: WebSocket | null = null;
+    let isCompleted = false;
+    let connectAttempt = 0; // Identifies the latest attempt, so older ones can be discarded
     const messageSubject = new Subject<T>();
     const errorSubject   = new Subject<any>(); // Added for error propagation
 
@@ -80,9 +102,19 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
     let listenerRemovalFn: (() => void) | null = null; // Store the removal function for the ws listener
 
     const connect = (): void => {
+      if (isCompleted) {
+        return;
+      }
       console.log(`${LOG_PREFIX} Connecting to WebSocket: ${opts.url}`);
+      const attempt = ++connectAttempt;
       WebSocket.connect(opts.url)
+          .then(waitUntilRegistered)
           .then((ws) => {
+              // Nobody waits for this connection anymore: close it, or it stays open.
+              if (attempt !== connectAttempt) {
+                  ws.disconnect().catch(err => console.warn(`${LOG_PREFIX} Error closing connection:`, err));
+                  return;
+              }
               wsConnection = ws;
               lastMessageReceivedTime = 0;
               console.log(`${LOG_PREFIX} Connection established`);
@@ -92,11 +124,14 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
           })
           .catch((error: Error) => {                
               console.error(`${LOG_PREFIX} Connection failed:`, error);
-              errorSubject.next(error);
+              if (attempt === connectAttempt) {
+                errorSubject.next(error);
+              }
           });
     };
 
     const disconnect = (): void => {
+      connectAttempt++; // Discard a connection that is still being established
       stopHealthChecks();
 
       if (listenerRemovalFn) {
@@ -256,10 +291,11 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
         }
       },
       complete: () => {
+        isCompleted = true;
         if (wsConnection) {
           opts.closingObserver?.next();       
-          disconnect();
-        }        
+        }
+        disconnect();
         messageSubject.complete();        
       },
       subscribe: trackedObservable$.subscribe.bind(trackedObservable$),

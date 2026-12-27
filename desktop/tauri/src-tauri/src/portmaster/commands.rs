@@ -2,7 +2,6 @@ use super::PortmasterInterface;
 use crate::service::get_service_manager;
 use crate::service::ServiceManager;
 use log::debug;
-use std::sync::atomic::Ordering;
 use tauri::{Emitter, Runtime, State, Window};
 
 pub type Result = std::result::Result<String, String>;
@@ -17,6 +16,9 @@ pub fn should_show<R: Runtime>(
     _window: Window<R>,
     portmaster: State<'_, PortmasterInterface<R>>,
 ) -> Result {
+    // Angular asks this once it has finished bootstrapping.
+    portmaster.set_dashboard_loaded(true);
+
     if portmaster.get_show_after_bootstrap() {
         debug!("[tauri:rpc:should_show] application should show after bootstrap");
 
@@ -25,18 +27,6 @@ pub fn should_show<R: Runtime>(
         debug!("[tauri:rpc:should_show] application should hide after bootstrap");
 
         Ok("hide".to_string())
-    }
-}
-
-#[tauri::command]
-pub fn should_handle_prompts<R: Runtime>(
-    _window: Window<R>,
-    portmaster: State<'_, PortmasterInterface<R>>,
-) -> Result {
-    if portmaster.handle_prompts.load(Ordering::Relaxed) {
-        Ok("true".to_string())
-    } else {
-        Ok("false".to_string())
     }
 }
 

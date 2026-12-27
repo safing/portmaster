@@ -21,7 +21,7 @@ pub mod commands;
 pub mod websocket;
 
 // The notification module manages system notifications from portmaster.
-mod notifications;
+pub mod notifications;
 
 use crate::portapi::{
     client::PortAPI, message::Payload, models::config::BooleanValue, types::Request,
@@ -33,7 +33,7 @@ use std::{
 
 use log::{debug, error};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 pub(crate) const PORTMASTER_BASE_URL: &str = "http://127.0.0.1:817/api/v1/";
 
@@ -63,18 +63,13 @@ pub struct PortmasterInterface<R: Runtime> {
     // the portmaster API.
     handlers: Mutex<Vec<Box<dyn Handler + Send>>>,
 
-    // whether or not we should handle notifications here.
-    handle_notifications: AtomicBool,
-
-    // whether or not we should handle prompts.
-    handle_prompts: AtomicBool,
-
     // whether or not the angular application should call window.show after it
     // finished bootstrapping.
     should_show_after_bootstrap: AtomicBool,
 
-    // handle to the tray handler task so we can abort it when reconnecting
-    pub tray_handler_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    // whether the angular application has bootstrapped since the main window
+    // was last navigated. If not, it is navigated again on reconnect.
+    dashboard_loaded: AtomicBool,
 
     // Marks that a UI process restart event was observed (e.g. on upgrade) 
     // and the UI process should relaunch after the next successful reconnect.
@@ -111,10 +106,7 @@ impl<R: Runtime> PortmasterInterface<R> {
     /// and disconnect of the Portmaster websocket API.
     pub fn register_handler(&self, mut handler: impl Handler + Send + 'static) {
         if let Ok(mut handlers) = self.handlers.lock() {
-            // register_handler can only be invoked after the plugin setup
-            // completed. in this case, the websocket thread is already spawned and
-            // we might already be connected or know that the connection failed.
-            // Call the respective handler method immediately now.
+            // Initialize the handler with the current connection state.
             if let Some(api) = self.get_api() {
                 debug!("already connected to Portmaster API, calling on_connect()");
 
@@ -139,26 +131,6 @@ impl<R: Runtime> PortmasterInterface<R> {
         }
     }
 
-    // Feature functions (enable/disable certain features).
-
-    /// Configures whether or not our tauri app should show system
-    /// notifications. This excludes connection prompts. Use
-    /// with_connection_prompts to enable handling of connection prompts.
-    pub fn with_notification_support(&self, enable: bool) {
-        self.handle_notifications.store(enable, Ordering::Relaxed);
-
-        // kick of the notification handler if we are connected.
-        if enable {
-            self.start_notification_handler();
-        }
-    }
-
-    /// Configures whether or not our angular application should show connection
-    /// prompts via tauri.
-    pub fn with_connection_prompts(&self, enable: bool) {
-        self.handle_prompts.store(enable, Ordering::Relaxed);
-    }
-
     /// Whether or not the angular application should call window.show after it
     /// finished bootstrapping.
     pub fn set_show_after_bootstrap(&self, show: bool) {
@@ -172,19 +144,12 @@ impl<R: Runtime> PortmasterInterface<R> {
         self.should_show_after_bootstrap.load(Ordering::Relaxed)
     }
 
-    /// Tells the angular application to show the window by emitting an event.
-    /// It calls set_show_after_bootstrap(true) automatically so the application
-    /// also shows after bootstrapping.
-    pub fn show_window(&self) {
-        debug!("[tauri] showing main window");
+    pub fn set_dashboard_loaded(&self, loaded: bool) {
+        self.dashboard_loaded.store(loaded, Ordering::Relaxed);
+    }
 
-        // set show_after_bootstrap to true so the app will even show if it
-        // misses the event below because it's still bootstrapping.
-        self.set_show_after_bootstrap(true);
-
-        if let Err(err) = self.app.emit("portmaster:show", "") {
-            error!("failed to emit show event: {}", err);
-        }
+    pub fn is_dashboard_loaded(&self) -> bool {
+        self.dashboard_loaded.load(Ordering::Relaxed)
     }
 
     /// Enables or disables the SPN.
@@ -275,15 +240,6 @@ impl<R: Runtime> PortmasterInterface<R> {
         self.pending_restart.swap(false, Ordering::AcqRel)
     }
 
-    //// Internal functions
-    fn start_notification_handler(&self) {
-        if let Some(api) = self.get_api() {
-            tauri::async_runtime::spawn(async move {
-                notifications::notification_handler(api).await;
-            });
-        }
-    }
-
     /// Internal method to call all on_connect handlers
     fn on_connect(&self, api: PortAPI) {
         debug!("connection to portmaster established, calling handlers");
@@ -294,11 +250,6 @@ impl<R: Runtime> PortmasterInterface<R> {
         {
             let mut guard = self.api.lock().unwrap();
             *guard = Some(api.clone());
-        }
-
-        // fire-off the notification handler.
-        if self.handle_notifications.load(Ordering::Relaxed) {
-            self.start_notification_handler();
         }
 
         if let Ok(mut handlers) = self.handlers.lock() {
@@ -316,14 +267,6 @@ impl<R: Runtime> PortmasterInterface<R> {
     /// Internal method to call all on_disconnect handlers
     fn on_disconnect(&self) {
         self.is_reachable.store(false, Ordering::Relaxed);
-
-        // Abort the tray handler task if it's running
-        if let Ok(mut task_guard) = self.tray_handler_task.lock() {
-            if let Some(task) = task_guard.take() {
-                debug!("Aborting tray handler task");
-                task.abort();
-            }
-        }
 
         // clear the current api client reference.
         {
@@ -356,15 +299,10 @@ pub fn setup(app: AppHandle) {
         is_reachable: AtomicBool::new(false),
         handlers: Mutex::new(Vec::new()),
         api: Mutex::new(None),
-        handle_notifications: AtomicBool::new(false),
-        handle_prompts: AtomicBool::new(false),
         should_show_after_bootstrap: AtomicBool::new(true),
-        tray_handler_task: Mutex::new(None),
+        dashboard_loaded: AtomicBool::new(false),
         pending_restart: AtomicBool::new(false),
     };
 
     app.manage(interface);
-
-    // fire of the websocket handler
-    websocket::start_websocket_thread(app.clone());
 }
