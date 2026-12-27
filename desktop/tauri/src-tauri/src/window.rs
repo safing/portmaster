@@ -141,14 +141,18 @@ impl PromptWindow {
 }
 
 /// Starts a new connection session for prompt tracking and returns its generation ID.
+///
+/// Also closes a prompt window left over from the previous session: on a quick
+/// reconnect, the close scheduled by the disconnect is already stale when it runs.
 pub fn begin_prompt_session(app: &AppHandle) -> u64 {
-    app.state::<PromptWindow>().begin_session()
+    let generation = app.state::<PromptWindow>().begin_session();
+    request_prompt(app, generation, false);
+    generation
 }
 
 /// Ends the current prompt session (on disconnect) and schedules closing any open prompt window.
 pub fn end_prompt_session(app: &AppHandle) {
-    let generation = app.state::<PromptWindow>().begin_session();
-    request_prompt(app, generation, false);
+    begin_prompt_session(app);
 }
 
 /// Serialize all window operations on the UI thread. A callback from a stale

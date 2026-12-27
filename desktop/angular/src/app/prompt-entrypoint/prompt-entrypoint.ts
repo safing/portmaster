@@ -90,9 +90,11 @@ export class PromptEntryPointComponent implements OnInit {
   }
 
   selectAction(prompt: ConnectionPrompt, action: string) {
-    prompt.SelectedActionID = action;
-
-    this.portapi.update(prompt._meta!.Key, prompt)
-      .subscribe();
+    // Don't change the prompt itself: if the update fails, it is still
+    // unanswered and must stay visible so the user can try again.
+    this.portapi.update(prompt._meta!.Key, { ...prompt, SelectedActionID: action })
+      .subscribe({
+        error: err => console.error('failed to answer prompt', err),
+      });
   }
 }
