@@ -94,7 +94,7 @@ func newProfileInUseCheck() (profile.InUseCheck, error) {
 		// This fails for processes that have no path or have just exited.
 		exePath, err := (&processInfo.Process{Pid: pid}).Exe()
 		if err == nil && exePath != "" {
-			runningPaths[comparablePath(exePath)] = struct{}{}
+			runningPaths[comparablePath(trimDeletedSuffix(exePath))] = struct{}{}
 		}
 	}
 
@@ -109,7 +109,7 @@ func newProfileInUseCheck() (profile.InUseCheck, error) {
 // comparablePath returns the path in a form that can be compared to others.
 func comparablePath(path string) string {
 	if onLinux {
-		return trimDeletedSuffix(path)
+		return path
 	}
 	return strings.ToLower(path)
 }

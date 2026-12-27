@@ -403,19 +403,14 @@ func checkPathForOS(
 		return pathUnknown
 	}
 
-	_, err := statFn(p)
-	if err == nil {
-		return pathExists
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return pathUnknown
-	}
-
-	// Check the nearest existing directory. Do not judge symlinks with a missing
-	// target, as the target may be on storage that is not available.
+	// If the file is missing, check the nearest existing directory. Do not judge
+	// symlinks with a missing target, as the target may be on storage that is not
+	// available.
 	for current := p; ; current = parentDir(current, root) {
 		_, err := statFn(current)
 		switch {
+		case err == nil && current == p:
+			return pathExists
 		case err == nil:
 			if goos == "windows" || isAvailableDirFn(current) {
 				return pathMissing

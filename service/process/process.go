@@ -320,9 +320,7 @@ func loadProcess(ctx context.Context, key string, pInfo *processInfo.Process) (*
 	if err != nil {
 		return nil, fmt.Errorf("failed to get Path for p%d: %w", pInfo.Pid, err)
 	}
-	if onLinux {
-		process.Path = trimDeletedSuffix(process.Path)
-	}
+	process.Path = trimDeletedSuffix(process.Path)
 	// Executable Name
 	_, process.ExecName = filepath.Split(process.Path)
 
@@ -378,6 +376,9 @@ func loadProcess(ctx context.Context, key string, pInfo *processInfo.Process) (*
 // trimDeletedSuffix removes the " (deleted)" suffix that Linux adds to the paths
 // of deleted files.
 func trimDeletedSuffix(path string) string {
+	if !onLinux {
+		return path
+	}
 	return strings.TrimSuffix(path, " (deleted)")
 }
 

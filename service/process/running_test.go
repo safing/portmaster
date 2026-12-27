@@ -93,7 +93,7 @@ func TestUnknownRunningProcessUsesProfile(t *testing.T) {
 	inUse, err := newProfileInUseCheck()
 	require.NoError(t, err)
 	assert.True(t, inUse("local/unknown", []string{"/other", path}))
-	assert.False(t, inUse("local/unknown", []string{"/other"}))
+	assert.False(t, inUse("local/unknown", []string{"/other", path + " (deleted)"}))
 
 	stop()
 	inUse, err = newProfileInUseCheck()
