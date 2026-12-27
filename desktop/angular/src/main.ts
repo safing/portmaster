@@ -5,7 +5,6 @@ import { AppModule } from './app/app.module';
 import { environment } from './environments/environment';
 import { INTEGRATION_SERVICE, integrationServiceFactory } from './app/integration';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { PromptWidgetComponent } from './app/shared/prompt-list';
 import { PromptEntryPointComponent } from './app/prompt-entrypoint/prompt-entrypoint';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
@@ -75,20 +74,31 @@ if (document.addEventListener) {
 }
 
 
-if (location.pathname !== "/prompt") {
+// On Windows, Tauri injects its API while the page is already loading, so a fast
+// start can run before it exists: the app would then take itself for a normal
+// browser tab, and never show its window. window.ipc is always there in time.
+async function tauriReady(): Promise<void> {
+  const giveUp = Date.now() + 5000;
+  while ('ipc' in window && !('__TAURI__' in window) && Date.now() < giveUp) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+if (location.pathname !== "/prompt" && location.pathname !== "/ui/modules/portmaster/prompt") {
   // bootstrap our normal application
-  platformBrowserDynamic().bootstrapModule(AppModule)
+  tauriReady()
+    .then(() => platformBrowserDynamic().bootstrapModule(AppModule))
     .catch(err => console.error(err));
 
 } else {
   // bootstrap the prompt interface
   console.log("[INFO] Bootstrapping prompt entry point.");
-  bootstrapApplication(PromptEntryPointComponent, {
+  tauriReady().then(() => bootstrapApplication(PromptEntryPointComponent, {
     providers: [
       provideHttpClient(),
       importProvidersFrom(PortmasterAPIModule.forRoot({
-        websocketAPI: "ws://localhost:817/api/database/v1",
-        httpAPI: "http://localhost:817/api"
+        websocketAPI: environment.portAPI,
+        httpAPI: environment.httpAPI
       })),
       NotificationsService,
       {
@@ -96,6 +106,5 @@ if (location.pathname !== "/prompt") {
         useClass: TauriIntegrationService
       }
     ],
-  })
+  })).catch(err => console.error(err));
 }
-

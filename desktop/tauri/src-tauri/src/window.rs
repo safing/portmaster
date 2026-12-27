@@ -1,10 +1,9 @@
-use log::{debug, error};
+use log::{debug, error, warn};
 use tauri::{
     image::Image, AppHandle, Listener, Manager, Result, Theme, UserAttentionType, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
 };
-#[cfg(target_os = "windows")]
-use std::sync::{atomic::{AtomicBool, Ordering}};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 use crate::{portmaster::PortmasterExt, traymenu};
@@ -44,7 +43,6 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow> {
             .theme(Some(Theme::Dark))
             .on_page_load(|_window, _event| {
                 debug!("[tauri] main window page loaded: {}", _event.url());
-                do_after_main_window_created(); // required operations after Main window creation
             })
             .on_navigation(|url| {
                 debug!("[tauri] main window navigation event: {}", url);
@@ -56,6 +54,7 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow> {
             })
             .build();
 
+        do_after_window_created();
         match res {
             Ok(win) => {
                 win.once("tauri://error", |event| {
@@ -71,9 +70,11 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow> {
                     // Issue: https://github.com/safing/portmaster/issues/1909
                     // Additional info: https://github.com/tauri-apps/tauri/issues/6162#issuecomment-1423304398
                     let win_clone = win.clone();
-                    win.listen("tauri://focus", move |_event| {
-                        let _ = win_clone.set_resizable(false);
-                        let _ = win_clone.set_resizable(true);
+                    win.on_window_event(move |event| {
+                        if matches!(event, tauri::WindowEvent::Focused(true)) {
+                            let _ = win_clone.set_resizable(false);
+                            let _ = win_clone.set_resizable(true);
+                        }
                     });
                 }
 
@@ -103,6 +104,134 @@ pub fn create_main_window(app: &AppHandle) -> Result<WebviewWindow> {
     Ok(window)
 }
 
+/// How long the prompt page may take to close itself before it is destroyed.
+const PROMPT_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Desired visibility and session generation for the on-demand prompt window.
+/// Serialized on the UI thread so callbacks from an older connection can never
+/// open or close prompts belonging to a newer connection, and a prompt arriving
+/// while close/destroy is still queued is recreated once Destroyed fires.
+#[derive(Default)]
+pub struct PromptWindow {
+    generation: AtomicU64,
+    wanted: AtomicBool,
+    /// Counts created windows, so a close timeout only affects its own window.
+    instance: AtomicU64,
+}
+
+impl PromptWindow {
+    pub(crate) fn begin_session(&self) -> u64 {
+        self.generation
+            .fetch_add(1, Ordering::AcqRel)
+            + 1
+    }
+
+    pub(crate) fn apply_request(&self, generation: u64, wanted: bool) -> bool {
+        if self.generation.load(Ordering::Acquire) != generation {
+            return false;
+        }
+        self.wanted
+            .store(wanted, Ordering::Release);
+        true
+    }
+
+    pub(crate) fn is_wanted(&self) -> bool {
+        self.wanted.load(Ordering::Acquire)
+    }
+}
+
+/// Starts a new connection session for prompt tracking and returns its generation ID.
+pub fn begin_prompt_session(app: &AppHandle) -> u64 {
+    app.state::<PromptWindow>().begin_session()
+}
+
+/// Ends the current prompt session (on disconnect) and schedules closing any open prompt window.
+pub fn end_prompt_session(app: &AppHandle) {
+    let generation = app.state::<PromptWindow>().begin_session();
+    request_prompt(app, generation, false);
+}
+
+/// Serialize all window operations on the UI thread. A callback from a stale
+/// connection generation must never supersede the active connection's state.
+pub fn request_prompt(app: &AppHandle, generation: u64, wanted: bool) {
+    let handle = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || {
+        if !handle.state::<PromptWindow>().apply_request(generation, wanted) {
+            return;
+        }
+        sync_prompt(&handle);
+    }) {
+        error!("failed to schedule prompt: {}", err);
+    }
+}
+
+pub fn sync_prompt(app: &AppHandle) {
+    let wanted = app.state::<PromptWindow>().is_wanted();
+    let result = match (wanted, app.get_webview_window("prompt")) {
+        (true, None) => create_prompt_window(app),
+        (false, Some(win)) => {
+            // Angular disconnects its API client, then destroys the window.
+            // The user can't close this window, so don't depend on the page.
+            // A closing page can't show new prompts, so finish even if one arrived:
+            // the Destroyed event opens a new window for it.
+            let handle = app.clone();
+            let instance = app.state::<PromptWindow>().instance.load(Ordering::Acquire);
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(PROMPT_CLOSE_TIMEOUT).await;
+                defer(&handle, move |app| {
+                    if app.state::<PromptWindow>().instance.load(Ordering::Acquire) != instance {
+                        return;
+                    }
+                    if let Some(win) = app.get_webview_window("prompt") {
+                        warn!("prompt window did not close in time, destroying it");
+                        let _ = win.destroy();
+                    }
+                });
+            });
+            win.close()
+        }
+        _ => return,
+    };
+    if let Err(err) = result {
+        error!("failed to update prompt window: {}", err);
+    }
+}
+
+fn create_prompt_window(app: &AppHandle) -> Result<()> {
+    #[cfg(debug_assertions)]
+    let url = {
+        let mut url: url::Url = std::env::var("TAURI_PM_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:4200".into())
+            .parse().expect("invalid TAURI_PM_URL");
+        url.set_path("/prompt");
+        app.add_capability(include_str!("../capabilities/prompt.json")
+            .replace("http://127.0.0.1:817", &url.origin().ascii_serialization()))?;
+        url
+    };
+    #[cfg(not(debug_assertions))]
+    let url = "http://127.0.0.1:817/ui/modules/portmaster/prompt".parse().unwrap();
+
+    app.state::<PromptWindow>().instance.fetch_add(1, Ordering::AcqRel);
+    do_before_any_window_create();
+    let result = WebviewWindowBuilder::new(app, "prompt", WebviewUrl::External(url))
+        .title("Portmaster Prompt")
+        .always_on_top(true)
+        .decorations(false)
+        .minimizable(false)
+        .maximizable(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .closable(false)
+        .center()
+        .inner_size(600.0, 300.0)
+        // On Windows, the shadow of an undecorated window adds a white frame.
+        .shadow(false)
+        .visible(false) // Angular shows the window once the profiles have loaded.
+        .build();
+    do_after_window_created();
+    result.map(|_| ())
+}
+
 pub fn create_splash_window(app: &AppHandle) -> Result<WebviewWindow> {
     if let Some(window) = app.get_webview_window("splash") {
         let _ = window.show();
@@ -119,7 +248,9 @@ pub fn create_splash_window(app: &AppHandle) -> Result<WebviewWindow> {
             .title("Portmaster")
             .inner_size(600.0, 250.0)
             .zoom_hotkeys_enabled(true)
-            .build()?;
+            .build();
+        do_after_window_created();
+        let window = window?;
         set_window_icon(&window);
 
         let _ = window.request_user_attention(Some(UserAttentionType::Informational));
@@ -133,14 +264,16 @@ pub fn close_splash_window(app: &AppHandle) -> Result<()> {
         let _ = window.hide();
         return window.destroy();
     }
-    Err(tauri::Error::WindowNotFound)
+    Ok(())
 }
 
-pub fn hide_splash_window(app: &AppHandle) -> Result<()> {
-    if let Some(window) = app.get_webview_window("splash") {
-        return window.hide();
+#[tauri::command]
+pub fn close_dashboard(window: WebviewWindow) -> Result<()> {
+    if window.label() != "main" {
+        return Err(tauri::Error::WindowNotFound);
     }
-    Err(tauri::Error::WindowNotFound)
+    window.portmaster().set_show_after_bootstrap(false);
+    window.destroy()
 }
 
 pub fn set_window_icon(window: &WebviewWindow) {
@@ -159,7 +292,7 @@ pub fn set_window_icon(window: &WebviewWindow) {
 /// will inherit this environment variable. This allows portmaster-core to detect that the process
 /// is a child WebView of the main process (see `IsPortmasterUi` in `service/process/profile.go`).
 ///
-/// IMPORTANT: After the 'Main' window is created, you must call `do_after_main_window_created()` to remove
+/// IMPORTANT: After each window build attempt, you must call `do_after_window_created()` to remove
 /// the environment variable from the main process environment.
 /// This ensures that any subsequent child processes (such as those created by "open external" functionality)
 /// will not inherit this environment variable, correctly indicating that they are not part of the
@@ -177,14 +310,14 @@ pub fn do_before_any_window_create() {
     }
 }
 
-/// This function must be called after the Main window is created.
+/// This function must be called after each window build attempt.
 ///
 /// WINDOWS ONLY (no-op on other platforms), see `do_before_any_window_create`:
 ///
 /// Removes the `PORTMASTER_UI_WEBVIEW_PROCESS` environment variable from the main process.
 /// This ensures that only the child WebView process has the variable set, and the main process
 /// does not retain it.
-pub fn do_after_main_window_created() {
+pub fn do_after_window_created() {
     // Windows only, see `do_before_any_window_create`.
     #[cfg(target_os = "windows")]
     {
@@ -198,39 +331,41 @@ pub fn do_after_main_window_created() {
     }
 }
 
-/// Opens a window for the tauri application.
-///
-/// If the main window has already been created, it is instructed to
-/// show even if we're currently not connected to Portmaster.
-/// This is safe since the main-window will only be created if Portmaster API
-/// was reachable so the angular application must have finished bootstrapping.
-///
-/// If there's not main window and the Portmaster API is reachable we create a new
-/// main window.
-///
-/// If the Portmaster API is unreachable and there's no main window yet, we show the
-/// splash-screen window.
-pub fn open_window(app: &AppHandle) -> Result<WebviewWindow> {
-    if app.portmaster().is_reachable() {
-        match app.get_webview_window("main") {
-            Some(win) => {
-                if let Ok(true) = win.is_minimized() {
-                    let _ = win.unminimize();
-                }
-                app.portmaster().show_window();
-                let _ = win.show();
-                let _ = win.set_focus();
-                set_window_icon(&win);
-                Ok(win)
-            }
-            None => {
-                app.portmaster().show_window();
-
-                create_main_window(app)
-            }
+/// WebView2 creation can deadlock inside synchronous Windows callbacks
+/// (in particular the single-instance plugin's WM_COPYDATA handler).
+/// Always queue a fresh event, even when invoked on the main thread.
+pub fn defer(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let app = handle.clone();
+        if let Err(err) = handle.run_on_main_thread(move || f(&app)) {
+            error!("failed to schedule window operation: {}", err);
         }
+    });
+}
+
+pub fn request_open(app: &AppHandle) {
+    defer(app, |app| {
+        if let Err(err) = open_window(app) {
+            error!("failed to open dashboard: {}", err);
+        }
+    });
+}
+
+/// Remember an explicit open even when the core is still starting.
+pub fn open_window(app: &AppHandle) -> Result<WebviewWindow> {
+    app.portmaster().set_show_after_bootstrap(true);
+    if let Some(win) = app.get_webview_window("main") {
+        if win.is_minimized()? {
+            win.unminimize()?;
+        }
+        win.show()?;
+        win.set_focus()?;
+        set_window_icon(&win);
+        Ok(win)
+    } else if app.portmaster().is_reachable() {
+        create_main_window(app)
     } else {
-        debug!("Show splash screen");
         create_splash_window(app)
     }
 }
@@ -244,6 +379,8 @@ pub fn open_window(app: &AppHandle) -> Result<WebviewWindow> {
 /// if set.
 /// Otherwise or in release builds, it will be navigated to http://127.0.0.1:817.
 pub fn may_navigate_to_ui(win: &mut WebviewWindow, force: bool) {
+    win.app_handle().portmaster().set_dashboard_loaded(false);
+
     if !win.app_handle().portmaster().is_reachable() && !force {
         error!("[tauri] portmaster API is not reachable, not navigating");
 
@@ -329,4 +466,33 @@ pub fn create_debounced_window_state_saver(
     });
 
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PromptWindow;
+
+    #[test]
+    fn prompt_window_ignores_stale_generation_requests() {
+        let state = PromptWindow::default();
+        let gen1 = state.begin_session();
+        assert!(state.apply_request(gen1, true));
+        assert!(state.is_wanted());
+
+        // Disconnect starts a new session generation; stale callbacks from gen1 must not apply.
+        let gen2 = state.begin_session();
+        assert!(state.apply_request(gen2, false));
+        assert!(!state.is_wanted());
+
+        // Late open or close from gen1 is rejected.
+        assert!(!state.apply_request(gen1, true));
+        assert!(!state.is_wanted());
+
+        // Reconnect starts gen3; late disconnect cleanup from gen2 cannot close gen3's prompt.
+        let gen3 = state.begin_session();
+        assert!(state.apply_request(gen3, true));
+        assert!(state.is_wanted());
+        assert!(!state.apply_request(gen2, false));
+        assert!(state.is_wanted());
+    }
 }

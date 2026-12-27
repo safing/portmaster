@@ -145,7 +145,8 @@ impl std::str::FromStr for Message {
     type Err = MessageError;
 
     fn from_str(line: &str) -> Result<Self, Self::Err> {
-        let parts = line.split('|').collect::<Vec<&str>>();
+        // The payload may contain the delimiter as well.
+        let parts = line.splitn(4, '|').collect::<Vec<&str>>();
 
         let id = match parts.first() {
             Some(s) => match (*s).parse::<usize>() {
@@ -182,6 +183,13 @@ mod tests {
     struct Test {
         a: i64,
         s: String,
+    }
+
+    #[test]
+    fn message_payload_may_contain_delimiter() {
+        let msg: Message = "1|upd|notifications:all/a|J{\"Name\":\"a|b\"}".parse().unwrap();
+        assert_eq!(msg.key.as_deref(), Some("notifications:all/a"));
+        assert_eq!(msg.payload, Some(Payload::Json("{\"Name\":\"a|b\"}".to_string())));
     }
 
     #[test]

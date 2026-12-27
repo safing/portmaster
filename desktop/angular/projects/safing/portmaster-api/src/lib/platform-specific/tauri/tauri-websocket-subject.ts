@@ -31,6 +31,7 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
     const deserializer = opts.deserializer;
     
     let wsConnection: WebSocket | null = null;
+    let isCompleted = false;
     const messageSubject = new Subject<T>();
     const errorSubject   = new Subject<any>(); // Added for error propagation
 
@@ -80,9 +81,16 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
     let listenerRemovalFn: (() => void) | null = null; // Store the removal function for the ws listener
 
     const connect = (): void => {
+      if (isCompleted) {
+        return;
+      }
       console.log(`${LOG_PREFIX} Connecting to WebSocket: ${opts.url}`);
       WebSocket.connect(opts.url)
           .then((ws) => {
+              if (isCompleted || subscriptionCount === 0) {
+                  ws.disconnect().catch(err => console.warn(`${LOG_PREFIX} Error closing connection:`, err));
+                  return;
+              }
               wsConnection = ws;
               lastMessageReceivedTime = 0;
               console.log(`${LOG_PREFIX} Connection established`);
@@ -256,6 +264,7 @@ export function createTauriWsConnection<T>(opts: WebSocketSubjectConfig<T>): Web
         }
       },
       complete: () => {
+        isCompleted = true;
         if (wsConnection) {
           opts.closingObserver?.next();       
           disconnect();

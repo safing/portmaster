@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "prompt",
+  "description": "Show the connection prompt and exchange records with PortAPI",
+  "windows": ["prompt"],
+  "remote": { "urls": ["http://127.0.0.1:817"] },
+  "permissions": [
+    "core:window:allow-show",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy",
+    "websocket:default"
+  ]
+}

@@ -7,6 +7,7 @@ import { catchError, debounceTime, distinctUntilChanged, map, skip, switchMap, t
 import { UIStateService } from 'src/app/services';
 import { ActionIndicatorService } from '../action-indicator';
 import { ExitScreenComponent } from './exit-screen';
+import { TauriIntegrationService } from 'src/app/integration/taur-app';
 import { INTEGRATION_SERVICE } from 'src/app/integration';
 
 const MessageConnecting = 'Connecting to Portmaster';
@@ -74,7 +75,7 @@ export class ExitService {
       .subscribe(connected => {
         if (this._showOverlay.getValue() === MessageShutdown) {
           setTimeout(() => {
-            this.integration.exitApp();
+            this.closeUI();
           }, 1000)
         }
 
@@ -105,7 +106,7 @@ export class ExitService {
         .pipe(timeout(1000), catchError(() => of(null)))
         .subscribe(state => {
           if (state?.hideExitScreen) {
-            this.integration.exitApp();
+            this.closeUI();
             return
           }
 
@@ -115,10 +116,18 @@ export class ExitService {
           this.hasOverlay = true;
 
           this.dialog.create(ExitScreenComponent, { autoclose: true })
-            .onAction('exit', () => this.integration.exitApp())
+            .onAction('exit', () => this.closeUI())
             .onClose.subscribe(() => this.hasOverlay = false);
         })
     })
+  }
+
+  private closeUI() {
+    // The native WebSocket plugin outlives a destroyed WebView.
+    if (this.integration instanceof TauriIntegrationService) {
+      this.portapi.close();
+    }
+    return this.integration.exitApp();
   }
 
   shutdownPortmaster() {
