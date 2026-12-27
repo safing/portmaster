@@ -1,0 +1,192 @@
+<header class="flex flex-row items-center justify-between">
+  <h1 class="text-sm font-light m-0">Clean Up Dead Profiles</h1>
+
+  <svg
+    role="img"
+    aria-hidden="true"
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 384 512"
+    class="w-3 h-3 text-secondary hover:text-primary cursor-pointer"
+    [class.pointer-events-none]="isBusy"
+    [class.opacity-50]="isBusy"
+    (click)="!isBusy && dialogRef.close()"
+  >
+    <path
+      fill="currentColor"
+      d="M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"
+    ></path>
+  </svg>
+</header>
+
+<span class="text-secondary text-xxs">
+  These profiles belong to apps whose program files no longer exist on this
+  device. Profiles with custom settings are left unchecked by default.
+</span>
+
+<ng-container [ngSwitch]="state.kind">
+  <!-- Loading -->
+  <div
+    *ngSwitchCase="'loading'"
+    class="flex flex-col items-center justify-center gap-2 py-10 text-secondary text-xs"
+  >
+    <app-loading></app-loading>
+    <span>Scanning profiles...</span>
+  </div>
+
+  <!-- Error -->
+  <div
+    *ngSwitchCase="'error'"
+    class="flex flex-col items-center justify-center gap-3 py-8 text-center"
+  >
+    <span class="text-red text-xs">
+      Failed to scan for dead profiles: {{ errorMessage }}
+    </span>
+    <button type="button" (click)="loadDeadProfiles()">Retry</button>
+  </div>
+
+  <!-- Ready / Deleting -->
+  <ng-container *ngSwitchDefault>
+    <div
+      *ngIf="allItems.length === 0"
+      class="flex flex-col items-center justify-center gap-1 py-10 text-center text-secondary text-xs"
+    >
+      <span class="text-primary">No dead profiles found.</span>
+      <span class="text-xxs text-tertiary">
+        The program files of all checked apps still exist.
+      </span>
+    </div>
+
+    <ng-container *ngIf="allItems.length > 0">
+      <div class="flex flex-row flex-wrap items-center justify-between gap-2 text-xxs">
+        <span class="text-secondary">
+          Found
+          <strong class="text-primary">{{ allItems.length }}</strong>
+          dead profile{{ allItems.length === 1 ? '' : 's' }}
+          ({{ untouchedCount }} untouched, {{ customSettingsCount }} with custom
+          settings)
+        </span>
+
+        <div class="flex flex-row items-center gap-2">
+          <button
+            type="button"
+            class="px-2 py-0.5 text-xxs"
+            [disabled]="isBusy || untouchedCount === 0"
+            (click)="selectUntouched()"
+          >
+            Untouched
+          </button>
+          <button
+            type="button"
+            class="px-2 py-0.5 text-xxs"
+            [disabled]="isBusy"
+            (click)="selectAll()"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            class="px-2 py-0.5 text-xxs"
+            [disabled]="isBusy || selectedCount === 0"
+            (click)="selectNone()"
+          >
+            None
+          </button>
+        </div>
+      </div>
+
+      <input
+        type="text"
+        [(ngModel)]="filterTerm"
+        [disabled]="isBusy"
+        placeholder="Filter dead profiles by name or path..."
+        class="!border !border-gray-500 w-full text-xxs"
+      />
+
+      <div
+        class="flex flex-col gap-1 overflow-y-auto pr-1 border border-gray-500 rounded p-1.5 bg-gray-200"
+        style="max-height: 22rem"
+      >
+        <div
+          *ngIf="visibleItems.length === 0"
+          class="py-6 text-center text-secondary text-xxs"
+        >
+          No dead profiles match your filter.
+        </div>
+
+        <label
+          *ngFor="let item of visibleItems; trackBy: trackItem"
+          class="flex flex-row items-start gap-2.5 p-2 rounded bg-gray-300 hover:bg-gray-400 cursor-pointer select-none"
+          [class.opacity-60]="isBusy"
+        >
+          <input
+            type="checkbox"
+            class="mt-0.5 shrink-0"
+            [checked]="item.selected"
+            [disabled]="isBusy"
+            (change)="toggleItem(item)"
+          />
+
+          <div class="flex flex-col min-w-0 flex-grow gap-0.5">
+            <div class="flex flex-row items-center gap-2 min-w-0">
+              <span class="text-xs text-primary font-medium truncate">
+                {{ item.profile.name || item.profile.id }}
+              </span>
+
+              <span
+                *ngIf="item.profile.hasCustomSettings"
+                class="shrink-0 px-1.5 py-0.5 rounded bg-yellow-300 bg-opacity-20 text-yellow-300 text-xxs"
+                sfng-tooltip="This profile has custom rules or edits and is unchecked by default"
+              >
+                Custom settings
+              </span>
+
+              <span
+                *ngIf="item.profile.missingPaths.length > 1"
+                class="shrink-0 px-1.5 py-0.5 rounded bg-gray-500 text-secondary text-xxs"
+                [sfng-tooltip]="item.profile.missingPaths.join('\n')"
+              >
+                +{{ item.profile.missingPaths.length - 1 }} more
+              </span>
+            </div>
+
+            <span
+              class="text-xxs text-tertiary font-mono truncate"
+              [title]="item.profile.missingPaths.join('\n')"
+            >
+              {{ item.profile.presentationPath }}
+            </span>
+          </div>
+        </label>
+      </div>
+
+      <span
+        *ngIf="selectedCustomSettingsCount > 0"
+        class="text-yellow-300 text-xxs"
+      >
+        {{ selectedCustomSettingsCount }} selected profile{{
+          selectedCustomSettingsCount === 1 ? ' has' : 's have'
+        }}
+        custom settings that will be permanently deleted.
+      </span>
+    </ng-container>
+  </ng-container>
+</ng-container>
+
+<div class="flex flex-row justify-end gap-2 pt-1">
+  <button type="button" [disabled]="isBusy" (click)="dialogRef.close()">
+    {{ allItems.length === 0 && state.kind === 'ready' ? 'Close' : 'Cancel' }}
+  </button>
+  <button
+    *ngIf="allItems.length > 0"
+    type="button"
+    class="bg-red text-white"
+    [disabled]="isBusy || selectedCount === 0"
+    (click)="deleteSelected()"
+  >
+    {{
+      state.kind === 'deleting'
+        ? 'Deleting...'
+        : 'Delete ' + selectedCount + ' profile' + (selectedCount === 1 ? '' : 's')
+    }}
+  </button>
+</div>

@@ -19,6 +19,12 @@ import {
 } from 'rxjs/operators';
 import { WebSocketSubject } from 'rxjs/webSocket';
 import {
+  CleanupDeadProfilesResult,
+  DeadProfile,
+  DeadProfileRef,
+  DeadProfilesResponse,
+} from './app-profile.types';
+import {
   DataReply,
   deserializeMessage,
   DoneReply,
@@ -383,6 +389,26 @@ export class PortapiService {
         from: secondaries,
       })
       .pipe(map((response) => response.new));
+  }
+
+  /** List local profiles whose matched executable paths no longer exist on disk. */
+  getDeadProfiles(): Observable<DeadProfile[]> {
+    return this.http
+      .get<DeadProfilesResponse>(`${this.httpEndpoint}/v1/profile/dead`)
+      .pipe(map((response) => response?.profiles ?? []));
+  }
+
+  /**
+   * Delete the specified dead profiles after server-side re-verification.
+   * Profiles that have changed since they were listed are skipped.
+   */
+  cleanupDeadProfiles(
+    profiles: DeadProfileRef[]
+  ): Observable<CleanupDeadProfilesResult> {
+    return this.http.post<CleanupDeadProfilesResult>(
+      `${this.httpEndpoint}/v1/profile/dead/cleanup`,
+      { profiles }
+    );
   }
 
   /**

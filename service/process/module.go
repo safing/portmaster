@@ -7,6 +7,7 @@ import (
 
 	"github.com/safing/portmaster/base/log"
 	"github.com/safing/portmaster/service/mgr"
+	"github.com/safing/portmaster/service/profile"
 	"github.com/safing/portmaster/service/updates"
 )
 
@@ -48,6 +49,8 @@ func prep() error {
 	if err := registerAPIEndpoints(); err != nil {
 		return err
 	}
+
+	profile.SetInUseCheck(newProfileInUseCheck)
 
 	return nil
 }

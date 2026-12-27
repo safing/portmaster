@@ -21,7 +21,21 @@ var getProfileLock sync.Mutex
 // is shared among all callers. Always provide all available data points.
 // Passing an ID without MatchingData is valid, but could lead to inconsistent
 // data - use with caution.
-func GetLocalProfile(id string, md MatchingData, createProfileCallback func() *Profile) ( //nolint:gocognit
+func GetLocalProfile(id string, md MatchingData, createProfileCallback func() *Profile) (
+	profile *Profile,
+	err error,
+) {
+	return getLocalProfile(id, md, createProfileCallback, true)
+}
+
+// GetExistingLocalProfile is like GetLocalProfile, but returns
+// database.ErrNotFound instead of creating a new profile when no stored profile
+// matches. Special profiles are built in and are still created when needed.
+func GetExistingLocalProfile(id string, md MatchingData) (*Profile, error) {
+	return getLocalProfile(id, md, nil, false)
+}
+
+func getLocalProfile(id string, md MatchingData, createProfileCallback func() *Profile, allowCreate bool) ( //nolint:gocognit
 	profile *Profile,
 	err error,
 ) {
@@ -94,6 +108,9 @@ func GetLocalProfile(id string, md MatchingData, createProfileCallback func() *P
 
 	// If we still don't have a profile, create a new one.
 	if profile == nil {
+		if !allowCreate {
+			return nil, database.ErrNotFound
+		}
 		created = true
 
 		// Try the profile creation callback, if we have one.

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/safing/portmaster/base/database"
 	"github.com/safing/portmaster/base/log"
 	"github.com/safing/portmaster/service/firewall/interception/dnsmonitor"
 	"github.com/safing/portmaster/service/mgr"
@@ -152,7 +153,19 @@ func reAttributeConnection(ctx context.Context, conn *Connection, profileID, pro
 	}
 
 	// Attempt to assign new profile.
-	err := conn.process.RefetchProfile(ctx)
+	// Connections that have ended or belong to a process that has exited may move
+	// to another existing profile, eg. after a merge. But they must not create a
+	// new one, as this would immediately bring back the deleted profile of an app
+	// that is not running anymore.
+	var err error
+	if conn.Ended > 0 || !conn.process.IsRunning() {
+		err = conn.process.RefetchExistingProfile()
+		if errors.Is(err, database.ErrNotFound) {
+			return false
+		}
+	} else {
+		err = conn.process.RefetchProfile(ctx)
+	}
 	if err != nil {
 		log.Tracer(ctx).Warningf("network: failed to refetch profile for %s: %s", conn, err)
 		return false

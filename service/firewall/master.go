@@ -59,6 +59,7 @@ func decideOnConnection(ctx context.Context, conn *network.Connection, pkt packe
 		conn.ProfileRevisionCounter = layeredProfile.Update(
 			conn.Process().MatchingData(),
 			conn.Process().CreateProfileCallback,
+			conn.Process().IsRunning(),
 		)
 		conn.SaveWhenFinished()
 

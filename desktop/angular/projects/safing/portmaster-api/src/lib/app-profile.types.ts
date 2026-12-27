@@ -74,6 +74,33 @@ export interface AppProfile extends Record {
   Source: 'local';
 }
 
+export interface DeadProfile {
+  id: string;
+  source: string;
+  scopedID: string;
+  name: string;
+  presentationPath: string;
+  missingPaths: string[];
+  hasCustomSettings: boolean;
+  created: number;
+  lastEdited: number;
+  lastSeen?: string;
+  /** Identifies the content of the profile when it was listed. */
+  revision: string;
+}
+
+export type DeadProfileRef = Pick<DeadProfile, 'scopedID' | 'revision'>;
+
+export interface DeadProfilesResponse {
+  profiles: DeadProfile[];
+}
+
+export interface CleanupDeadProfilesResult {
+  deleted: string[];
+  skipped: string[];
+  failed: string[];
+}
+
 // flattenProfileConfig returns a flat version of a nested ConfigMap where each property
 // can be used as the database key for the associated setting.
 export function flattenProfileConfig(
